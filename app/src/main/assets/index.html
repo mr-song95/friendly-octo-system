@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>아이에스메이드 현장 입력</title>
+<meta name="ui-version" content="5">
 <meta name="x-search" content="공장 현장에서 휴대폰으로 출고, 생산 완료, 자재 입고와 자재 잔량 확인을 품목코드로 입력하는 장부 앱입니다. 칩을 눌러 코드를 만들고 수량을 넣어 저장하면 날짜별 장부, 제품 재고와 조립 필요 목록, 자재 부족 표시, 거래처별 월 정산표가 만들어집니다. CSV로 내보내 엑셀에서 열 수 있습니다. 출고 일지, 생산 일보, 입고 대장, 재고 관리표와 비슷합니다.">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -136,6 +137,7 @@ tfoot td{font-weight:800;border-bottom:0}
 .tog{display:flex;align-items:center;gap:10px;font-size:15px;min-height:48px;font-weight:600}
 .tog input{width:22px;height:22px;accent-color:var(--pri)}
 details summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+.upd{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--pri-soft);color:var(--pri);border-color:transparent}
 [hidden]{display:none!important}
 @media(max-width:600px){table{font-size:13px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -269,6 +271,7 @@ tfoot td{font-weight:800;border-bottom:0}
 .tog{display:flex;align-items:center;gap:10px;font-size:15px;min-height:48px;font-weight:600}
 .tog input{width:22px;height:22px;accent-color:var(--pri)}
 details summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+.upd{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--pri-soft);color:var(--pri);border-color:transparent}
 [hidden]{display:none!important}
 @media(max-width:600px){table{font-size:13px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -280,6 +283,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
 <header class="bar-top"><div class="wrap"><h1>현장 입력</h1><span class="sub" id="sub">아이에스메이드 공장</span></div></header>
 
 <main class="wrap">
+  <div class="banner upd" id="upd" hidden><span>새 화면이 준비됐어요.</span><button class="ghost" id="updBtn">지금 바꾸기</button></div>
   <div class="banner" id="banner" hidden></div>
 
   <section id="v-in">
@@ -609,7 +613,10 @@ function view(){let list=server.entries,c=server.cfg,b=server.base;
   for(const op of pending){if(op.action==='config'){c=op.main;b=op.base}else list=applyOp(list,op)}
   rows=list.map(norm);cfg=c||{};base=b||{};cfgOK=baseOK=loaded;db=true;allBase=base.date||'';subMonth();
   all=base.date?rows.filter(e=>e.date>base.date):rows;netNote();renderAll()}
-function apply(j){server={entries:j.entries||[],cfg:j.cfg||{},base:j.base||{}};saveServer();loaded=true;view();return j}
+let uiChecked=false;
+function apply(j){server={entries:j.entries||[],cfg:j.cfg||{},base:j.base||{}};saveServer();loaded=true;view();
+  if(!uiChecked&&window.Native&&Native.checkUi){uiChecked=true;try{Native.checkUi()}catch{}}return j}
+window.__uiReady=v=>{$('upd').hidden=false};
 function netNote(){const n=pending.length;
   if(n&&!online)banner(`인터넷이 안 돼서 ${n}건을 폰에 저장해 뒀어요. 연결되면 장부로 자동으로 보내요.`);
   else if(n)banner(`${n}건 보내는 중이에요…`);
@@ -701,6 +708,7 @@ try{const d=JSON.parse(localStorage.getItem('field.state')||'null');if(d&&d.type
 setInterval(()=>{try{localStorage.setItem('field.state',JSON.stringify({...S,editId:null}))}catch{}},3000);
 $('s-url').value=window.Native?Native.getUrl():'';
 $('saveUrl').onclick=()=>{if(!window.Native)return;Native.setUrl($('s-url').value.trim());toast('저장 주소를 바꿨어요');refresh()};
+$('updBtn').onclick=()=>{try{localStorage.setItem('field.state',JSON.stringify({...S,editId:null}))}catch{}Native.reloadUi()};
 setTab(S.tab||'in');view();refresh();
 setInterval(()=>{if(!document.hidden&&!saving)refresh(true)},30000);
 addEventListener('online',()=>refresh(true));

@@ -54,7 +54,19 @@ function findRow_(sh, id) {
   return -1;
 }
 
+// 앱 화면(HTML)은 '화면' 탭 A열에 나눠 담아 둡니다. 앱이 이걸 받아 설치 없이 화면을 바꿉니다.
+function readUi_() {
+  const sh = book_().getSheetByName('화면');
+  if (!sh || sh.getLastRow() < 1) return { ok: true, html: '', version: 0 };
+  const html = sh.getRange(1, 1, sh.getLastRow(), 1).getValues().map(r => String(r[0])).join('');
+  const m = html.match(/<meta name="ui-version" content="(\d+)">/);
+  return { ok: true, html: html, version: m ? Number(m[1]) : 0 };
+}
+
 function doGet(e) {
+  if (e && e.parameter && e.parameter.ui) {
+    try { return out_(readUi_()); } catch (err) { return out_({ ok: false, error: String(err) }); }
+  }
   try { return out_(readAll_()); } catch (err) { return out_({ ok: false, error: String(err) }); }
 }
 

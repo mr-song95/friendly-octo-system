@@ -19,6 +19,10 @@ import android.webkit.WebViewClient;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -59,7 +63,7 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
-                if ("file".equals(u.getScheme())) return false;
+                if ("file".equals(u.getScheme()) || "about".equals(u.getScheme())) return false;
                 if ("https".equals(u.getScheme())) {
                     try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) { }
                 }
@@ -67,7 +71,44 @@ public class MainActivity extends Activity {
             }
         });
         setContentView(web);
-        web.loadUrl("file:///android_asset/index.html");
+        loadUi();
+    }
+
+    static final String BASE = "file:///android_asset/index.html";
+    static final Pattern VER = Pattern.compile("<meta name=\"ui-version\" content=\"(\\d+)\">");
+
+    static int versionOf(String html) {
+        if (html == null) return 0;
+        Matcher m = VER.matcher(html);
+        return m.find() ? Integer.parseInt(m.group(1)) : 0;
+    }
+
+    String readAsset() {
+        try (InputStream in = getAssets().open("index.html")) { return readAll(in); } catch (Exception e) { return ""; }
+    }
+
+    File cacheFile() { return new File(getFilesDir(), "ui.html"); }
+
+    String readCache() {
+        File f = cacheFile();
+        if (!f.exists()) return null;
+        try (InputStream in = new java.io.FileInputStream(f)) { return readAll(in); } catch (Exception e) { return null; }
+    }
+
+    /** 앱에 든 화면과 시트에서 받아 둔 화면 중 더 새 것을 띄운다. */
+    String bestUi() {
+        String asset = readAsset(), cached = readCache();
+        return cached != null && versionOf(cached) > versionOf(asset) ? cached : asset;
+    }
+
+    void loadUi() { web.loadDataWithBaseURL(BASE, bestUi(), "text/html", "utf-8", null); }
+
+    static String readAll(InputStream in) throws java.io.IOException {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) b.write(buf, 0, n);
+        return b.toString("UTF-8");
     }
 
     String scriptUrl() {
@@ -104,6 +145,29 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> web.evaluateJavascript(js, null));
             }).start();
         }
+
+        @JavascriptInterface
+        public int uiVersion() { return versionOf(bestUi()); }
+
+        /** 시트에 더 새 화면이 있으면 받아 두고 화면에 알린다. 적용은 사용자가 누를 때. */
+        @JavascriptInterface
+        public void checkUi() {
+            new Thread(() -> {
+                try {
+                    String u = scriptUrl();
+                    if (u.isEmpty()) return;
+                    JSONObject j = new JSONObject(http(u + (u.contains("?") ? "&" : "?") + "ui=1", null));
+                    String html = j.optString("html", "");
+                    int v = versionOf(html);
+                    if (v <= versionOf(bestUi()) || html.length() > 3_000_000 || !html.contains("</html>")) return;
+                    try (FileOutputStream o = new FileOutputStream(cacheFile())) { o.write(html.getBytes(StandardCharsets.UTF_8)); }
+                    runOnUiThread(() -> web.evaluateJavascript("window.__uiReady&&window.__uiReady(" + v + ")", null));
+                } catch (Exception ignored) { }
+            }).start();
+        }
+
+        @JavascriptInterface
+        public void reloadUi() { runOnUiThread(MainActivity.this::loadUi); }
 
         @JavascriptInterface
         public void copy(String text) {
