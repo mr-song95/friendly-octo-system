@@ -369,7 +369,7 @@ function doGet(e) {
     if (p.data) return out_({ ok: false, error: 'pin' }); // 읽기는 번호와 함께 POST로만
     const ui = readUi_();
     if (!ui.html) return HtmlService.createHtmlOutput('<p style="font:18px sans-serif;padding:24px">화면 파일을 찾지 못했어요. 지훈님께 알려 주세요.</p>');
-    return HtmlService.createHtmlOutput(ui.html).setTitle('아이에스메이드 현장 입력')
+    return HtmlService.createHtmlOutput(ui.html).setTitle('ismade')
       .addMetaTag('viewport', 'width=device-width, initial-scale=1');
   } catch (err) {
     return out_({ ok: false, error: String(err) });
