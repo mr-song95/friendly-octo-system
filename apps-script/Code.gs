@@ -60,8 +60,8 @@ function doGet(e) {
 
 function doPost(e) {
   const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
   try {
+    lock.waitLock(20000);
     const b = JSON.parse(e.postData.contents);
     const sh = book_().getSheetByName('장부');
     // 날짜·코드가 숫자나 날짜로 바뀌지 않게 글자 칸으로 둡니다.
