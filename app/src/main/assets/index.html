@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>아이에스메이드 현장 입력</title>
-<meta name="ui-version" content="7">
+<meta name="ui-version" content="8">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 /* ===== tokens ===== */
@@ -279,6 +279,18 @@ details.adv summary{cursor:pointer;min-height:48px;display:flex;align-items:cent
 .tag.photo{background:var(--sunk);color:var(--ink)}
 .more-btn{width:100%;margin-top:8px}
 .search{margin-bottom:10px}
+
+.ord{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;padding:12px 16px;border:0;border-bottom:1px solid var(--line);background:var(--surface);text-align:left;color:var(--ink)}
+.ord:last-child{border-bottom:0}
+.ord .d{font-size:13px;font-weight:800;border-radius:10px;padding:6px 0;text-align:center;background:var(--sunk);color:var(--sub)}
+.ord .d.today{background:var(--red-soft);color:var(--red)}.ord .d.tmr{background:var(--amber-soft);color:var(--amber)}
+.ord .t{font-weight:800;font-size:16px}.ord .s{font-size:13px;color:var(--sub)}
+.ord .q{font-size:18px;font-weight:800;white-space:nowrap}
+.ord[aria-pressed=true]{background:var(--blue-soft)}
+.alrow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;border-bottom:1px solid var(--line);font-weight:700}
+.alrow:last-child{border-bottom:0}
+.alrow small{display:block;font-weight:500;color:var(--sub);font-size:12px}
+.alrow input{width:24px;height:24px;accent-color:var(--blue);flex:none}
 @media(min-width:900px){.wrap{max-width:760px}.pick{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
 </head>
@@ -307,6 +319,8 @@ details.adv summary{cursor:pointer;min-height:48px;display:flex;align-items:cent
 
     <button class="photo" id="photoBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2.5h7L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.5"/></svg><span><span id="photoLab">명세표 사진 올리기</span><small id="photoHint">찍어서 올리면 저녁에 내용을 읽어 장부에 넣어요</small></span></button>
     <input type="file" id="photoIn" accept="image/*" capture="environment" hidden>
+
+    <div id="orderCard" hidden><p class="qhead" id="orderHead">나갈 주문</p><div class="list" id="orderList" style="margin-bottom:12px"></div></div>
 
     <div id="itemArea">
       <div class="recent" id="recentWrap" hidden><p class="qhead">자주 쓴 품목</p><div class="scroll" id="recent"></div></div>
@@ -389,6 +403,13 @@ details.adv summary{cursor:pointer;min-height:48px;display:flex;align-items:cent
       <p class="lab">입력자</p><div class="seg" id="c-by2"></div>
       <p class="hint">이 폰(또는 이 PC)에서 입력하는 사람이에요.</p>
     </div>
+    <div class="card" id="alertCard">
+      <p class="lab">알림 받기</p>
+      <label class="alrow"><span>새 발주 메일<small>거래처 발주 메일이 오면 바로 (10~15분 안에)</small></span><input type="checkbox" data-alert="mail"></label>
+      <label class="alrow"><span>납기 알림<small>납기 전날·당일 아침, 납기 지남, 납기일 확인 필요</small></span><input type="checkbox" data-alert="due"></label>
+      <label class="alrow"><span>생산·자재 부족<small>하루 한 번 아침에</small></span><input type="checkbox" data-alert="stock"></label>
+      <p class="hint" id="alertHint">이 폰에서 받을 알림이에요. 사람마다 따로 켜고 끌 수 있어요.</p>
+    </div>
     <div class="card">
       <p class="lab">어디에 저장되나요</p>
       <p class="hint" style="margin-top:0">입력한 것은 '아이에스메이드 현장 장부'의 생산·출고·입고·조정 탭에 바로 한 줄씩 들어가요. 생산을 넣으면 부품표(BOM)대로 자재가 자동으로 빠져요. 고치거나 지우면 장부 규칙대로 마이너스 줄로 취소돼요.</p>
@@ -435,8 +456,8 @@ const PHOTO={out:['출고 명세표 사진 올리기','찍어서 올리면 저�
   prod:['생산 일보 사진 올리기','찍어서 올리면 저녁에 읽어 장부에 넣어요. 앱에 이미 넣은 생산은 찍지 않아도 돼요.'],
   in:['자재 전표 사진만 올리기','자재가 많으면 전표만 찍어도 돼요. 저녁에 읽어 장부에 넣어요.']};
 
-let M={items:[],dests:[],mats:[],sups:[],prices:[]},ST=null;
-const S={tab:'in',type:'out',dest:'1',code:'',sup:'',mcode:'',mq:'',qty:'',boxes:'',receiver:'',memo:'',date:today(),by:ls.get('field.by',''),editId:null,month:today().slice(0,7),day:'',ltype:'all',lby:'',pickWho:false,matAll:false};
+let M={items:[],dests:[],mats:[],sups:[],prices:[]},ST=null,ORD=[];
+const S={tab:'in',type:'out',dest:'1',code:'',sup:'',mcode:'',mq:'',qty:'',boxes:'',receiver:'',memo:'',date:today(),by:ls.get('field.by',''),editId:null,month:today().slice(0,7),day:'',ltype:'all',lby:'',pickWho:false,matAll:false,order:''};
 let entries=[],rows=[],lastSaved=null,delArm=null,readOnly=false;
 
 /* ---------- master data ---------- */
@@ -472,11 +493,11 @@ function renderMats(){
 function renderForm(){
   document.body.dataset.type=S.tab==='in'?S.type:'';
   $$('#types button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===S.type));
-  const it=isItem();$('itemArea').hidden=!it;$('matArea').hidden=it;
+  const it=isItem();$('itemArea').hidden=!it;$('matArea').hidden=it;$('orderCard').hidden=S.type!=='out'||!ORD.length;
   const ph=PHOTO[S.type];$('photoBtn').hidden=!ph;if(ph){$('photoLab').textContent=ph[0];$('photoHint').textContent=ph[1]}
   if(it){
     $('destLab').innerHTML=S.type==='out'?'거래처':'거래처 <small>어디로 갈 포장인지</small>';
-    chips('c-dest',destList(),S.dest,'dest');renderItems();
+    chips('c-dest',destList(),S.dest,'dest');renderItems();renderOrders();
     const i=item(S.code);$('code').textContent=S.code||'-';$('codeName').textContent=S.code?(i?i[1]:'장부 품목 탭에 없는 코드예요'):'아래에서 품목을 골라 주세요';
     const st=stockItem(S.code);
     if(st&&started()){$('codeStock').innerHTML=`재고 ${fmt(st[1])}개${st[3]>0?'<br>생산 필요':''}`;$('codeStock').className=st[3]>0?'low':''}else{$('codeStock').innerHTML='';$('codeStock').className=''}
@@ -497,11 +518,19 @@ function renderForm(){
   ['qty','boxes','memo','date','receiver','mq'].forEach(k=>{if(document.activeElement!==$(k)&&$(k).value!==String(S[k]))$(k).value=S[k]});
   renderSum();
 }
+const CUST={SY:'신영',MI:'명인물류',CS:'칠산',TT:'탄탄',KS:'키친센스',EM:'에버마켓'};
+function dueLab(d){if(!d)return['확인','chk'];const t=today(),n=new Date();n.setDate(n.getDate()+1);const tm=n.getFullYear()+'-'+pad(n.getMonth()+1)+'-'+pad(n.getDate());
+  if(d<t)return['지남','today'];if(d===t)return['오늘','today'];if(d===tm)return['내일','tmr'];return[Number(d.slice(5,7))+'/'+Number(d.slice(8)),'']}
+function renderOrders(){if(S.type!=='out'||!ORD.length){$('orderCard').hidden=true;return}
+  const list=ORD.slice().sort((a,b)=>(a[6]||'9999').localeCompare(b[6]||'9999'));
+  $('orderHead').textContent=`나갈 주문 ${list.length}건 · 누르면 바로 채워져요`;
+  $('orderList').innerHTML=list.map(o=>{const i=item(o[3]);const[dl,cls]=dueLab(o[6]);
+    return `<button class="ord" data-order="${esc(o[0])}|${esc(o[3])}" aria-pressed="${S.order===o[0]&&S.code===o[3]}"><span class="d ${cls}">${esc(dl)}</span><span><span class="t">${esc(o[3])}</span><span class="s"> ${esc(CUST[o[2]]||o[2])} · ${esc(i?shortName(i[1]):'')}${o[7]==='확인 필요'?' · 확인 필요':''}</span></span><span class="q">${fmt(o[5])}개</span></button>`}).join('')}
 function unit(){if(isItem())return'개';const m=mat(S.mcode);return m?m[2]:'개'}
 function label(){if(isItem())return S.code||'품목 선택';const m=mat(S.mcode);return m?m[1]:'자재 선택'}
 function renderSum(){const q=Number(S.qty);const ok=S.type==='count'?S.qty!==''&&q>=0:q>0;const td=S.date===today();
   $('moreSum').textContent=td?'오늘':Number(S.date.slice(5,7))+'월 '+Number(S.date.slice(8))+'일';$('moreSum').className=td?'':'warn';
-  const meta=[S.editId?'수정 중':'',td?'오늘':S.date,S.by||'입력자를 골라 주세요'].filter(Boolean).join(' · ');
+  const meta=[S.editId?'수정 중':'',S.type==='out'&&S.order?'주문 '+S.order:'',td?'오늘':S.date,S.by||'입력자를 골라 주세요'].filter(Boolean).join(' · ');
   $('sumLine').innerHTML=`<b>${esc(label())} · ${fmt(q)}${esc(unit())}</b><span class="${!td||!S.by?'warn':''}">${esc(meta)}</span>`;
   const picked=isItem()?(!!S.code&&(item(S.code)||!M.items.length)):!!mat(S.mcode);
   $('save').disabled=!ok||!S.by||!canSave()||!picked;
@@ -610,9 +639,9 @@ function applyOp(list,op){
   return list}
 function view(){let list=server.entries;
   for(const op of pending)list=applyOp(list,op);
-  rows=list.map(norm);if(server.master)M=server.master;ST=server.stock||null;subMonth();netNote();renderAll()}
+  rows=list.map(norm);if(server.master)M=server.master;ST=server.stock||null;ORD=server.orders||[];subMonth();netNote();renderAll()}
 let uiChecked=false;
-function apply(j){server={entries:j.entries||[],cfg:j.cfg||{},base:j.base||{},master:j.master||server.master,stock:j.stock||server.stock};saveServer();loaded=true;view();
+function apply(j){server={entries:j.entries||[],cfg:j.cfg||{},base:j.base||{},master:j.master||server.master,stock:j.stock||server.stock,orders:j.orders||server.orders};saveServer();loaded=true;view();
   if(!uiChecked&&window.Native&&Native.checkUi){uiChecked=true;try{Native.checkUi()}catch{}}return j}
 window.__uiReady=v=>{$('upd').hidden=false};
 function setNet(){const n=pending.length;const el=$('net');let st,t;
@@ -633,7 +662,7 @@ function subMonth(){entries=rows.filter(e=>e.month===S.month)}
 let flushing=false;
 async function flush(){if(flushing||!pending.length)return;flushing=true;
   try{while(pending.length){const op=pending[0];const j=await api.call('POST',op);srvSeq++;pending.shift();savePending();
-      server={entries:j.entries||[],cfg:j.cfg||{},base:j.base||{},master:j.master||server.master,stock:j.stock||server.stock};saveServer();loaded=true;online=true}}
+      server={entries:j.entries||[],cfg:j.cfg||{},base:j.base||{},master:j.master||server.master,stock:j.stock||server.stock,orders:j.orders||server.orders};saveServer();loaded=true;online=true}}
   catch(e){const m=e&&e.message;online=!(m==='timeout'||m==='net'||/^(java|Unable|Failed|connect)/i.test(m||''));if(!online||m==='noapp'||m==='nourl'){flushing=false;view();netErr(e);return}
     /* 장부가 거절한 줄: 폰에 남겨 두고 알림 */flushing=false;view();netErr(e);return}
   flushing=false;view()}
@@ -647,12 +676,12 @@ const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 function record(){const it=isItem();const i=item(S.code),m=mat(S.mcode);
   return{date:S.date,month:S.date.slice(0,7),type:S.type,code:it?S.code:S.mcode,name:it?(i?i[1]:''):'',dest:it?(i?i[2]:S.dest):'',destName:it?destName(i?i[2]:S.dest):'',
     qty:Number(S.qty)||0,unit:unit(),boxes:it&&S.boxes!==''?Number(S.boxes):null,mat:it?'':(m?m[1]:''),supCode:it?'':(m?m[3]:''),
-    supplier:it?'':supName(m?m[3]:''),receiver:S.type==='out'||S.type==='in'?S.receiver.trim():'',memo:S.memo.trim(),by:S.by,at:new Date().toISOString(),id:newId()}}
+    supplier:it?'':supName(m?m[3]:''),receiver:S.type==='out'||S.type==='in'?S.receiver.trim():'',memo:S.memo.trim(),by:S.by,order:S.type==='out'&&ORD.some(o=>o[0]===S.order&&o[3]===S.code)?S.order:'',at:new Date().toISOString(),id:newId()}}
 let saving=false;
 async function save(){if(saving||$('save').disabled)return;saving=true;$('save').disabled=true;const r=record();let op;
   if(S.editId){const old=entries.find(e=>e.id===S.editId)||rows.find(e=>e.id===S.editId);r.id=S.editId;if(old?.at)r.at=old.at;r.editedAt=new Date().toISOString();op={action:'update',row:r};lastSaved=null}
   else{op={action:'add',row:r};lastSaved=r.id}
-  const wasEdit=!!S.editId;S.editId=null;S.qty='';S.boxes='';S.memo='';if(r.month!==S.month){S.month=r.month}
+  const wasEdit=!!S.editId;S.editId=null;S.qty='';S.boxes='';S.memo='';S.order='';if(r.month!==S.month){S.month=r.month}
   saving=false;renderAll();
   await enqueue(op);
   const sent=!pending.includes(op);const what=`${isItemType(r.type)?r.code:r.mat} ${fmt(r.qty)}${r.unit}`;
@@ -660,7 +689,7 @@ async function save(){if(saving||$('save').disabled)return;saving=true;$('save')
   else toast(sent?what+' 저장했어요':what+' 폰에 저장해 뒀어요. 인터넷 되면 보내요',true)}
 const isItemType=t=>t==='out'||t==='prod';
 function loadEdit(id){const e=rows.find(x=>x.id===id);if(!e||e.type==='photo')return;S.type=e.type;S.editId=id;S.qty=String(e.qty??'');S.memo=e.memo||'';S.receiver=e.receiver||'';S.date=e.date;S.by=e.by||S.by;
-  if(isItemType(e.type)){S.code=e.code;S.dest=e.dest||'';S.boxes=e.boxes==null?'':String(e.boxes)}
+  if(isItemType(e.type)){S.code=e.code;S.dest=e.dest||'';S.boxes=e.boxes==null?'':String(e.boxes);S.order=e.order||''}
   else{S.mcode=e.code;const m=mat(e.code);S.sup=m?(m[3]||'-'):S.sup;S.mq=''}
   setTab('in')}
 async function del(id){if(delArm!==id){delArm=id;renderAll();setTimeout(()=>{if(delArm===id){delArm=null;renderAll()}},4000);return}
@@ -687,12 +716,13 @@ function copyText(t){try{if(window.Native){Native.copy(t);toast('복사했어요
 /* ---------- events ---------- */
 document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;const box=b.parentElement;
   if(box?.dataset.key&&b.dataset.v!==undefined){const k=box.dataset.key;S[k]=b.dataset.v;
-    if(k==='by'){ls.set('field.by',S.by);S.pickWho=false}
-    if(k==='dest'){const i=item(S.code);if(!i||i[2]!==S.dest)S.code=''}
+    if(k==='by'){ls.set('field.by',S.by);S.pickWho=false;syncAlerts()}
+    if(k==='dest'){const i=item(S.code);if(!i||i[2]!==S.dest){S.code='';S.order=''}}
     if(k==='sup'){S.mq=''}
     $('direct').value='';renderAll();return}
   if(b.dataset.t){S.type=b.dataset.t;if(!S.editId){if(S.type==='prod'&&S.dest==='1'&&!S.code)S.dest=''}renderAll();return}
-  if(b.dataset.item){S.code=b.dataset.item;renderForm();return}
+  if(b.dataset.order){const[no,c]=b.dataset.order.split('|');const o=ORD.find(x=>x[0]===no&&x[3]===c);if(!o)return;const i=item(c);S.order=no;S.code=c;S.dest=i?i[2]:S.dest;S.qty=String(o[5]);renderForm();toast('주문 '+no+' 품목과 남은 수량을 채웠어요. 실제 나간 수량으로 고쳐도 돼요');return}
+  if(b.dataset.item){S.code=b.dataset.item;if(!ORD.some(o=>o[0]===S.order&&o[3]===S.code))S.order='';renderForm();return}
   if(b.dataset.mat){S.mcode=b.dataset.mat;renderForm();return}
   if(b.dataset.code){const i=item(b.dataset.code);S.code=b.dataset.code;if(i)S.dest=i[2];renderForm();return}
   if(b.dataset.add!==undefined){const n=+b.dataset.add;S.qty=n?String((Number(S.qty)||0)+n):'';$('qty').value=S.qty;renderSum();return}
@@ -731,6 +761,14 @@ $('sub').textContent=today().replace(/-/g,'.')+' ('+'일월화수목금토'[new 
 try{const d=JSON.parse(localStorage.getItem('field.state')||'null');if(d&&d.type){['type','dest','code','sup','mcode','tab','ltype','lby'].forEach(k=>{if(d[k]!==undefined)S[k]=d[k]})}}catch{}
 setInterval(()=>{try{localStorage.setItem('field.state',JSON.stringify({type:S.type,dest:S.dest,code:S.code,sup:S.sup,mcode:S.mcode,tab:S.tab,ltype:S.ltype,lby:S.lby}))}catch{}},3000);
 $('urlBox').hidden=!window.Native;
+/* ---------- 알림 설정 ---------- */
+function alertKinds(){try{const v=JSON.parse(ls.get('field.alerts','null'));if(Array.isArray(v))return v}catch{}return S.by==='지훈'?['mail','due']:[]}
+function syncAlerts(){const k=alertKinds();$$('[data-alert]').forEach(i=>i.checked=k.includes(i.dataset.alert));
+  const can=!!(window.Native&&Native.setAlerts);$('alertCard').hidden=!can&&!GS();$$('[data-alert]').forEach(i=>i.disabled=!can);
+  $('alertHint').textContent=can?'이 폰에서 받을 알림이에요. 사람마다 따로 켜고 끌 수 있어요.':'알림은 폰 앱에서 켜요.';
+  if(can)try{Native.setAlerts(JSON.stringify({kinds:k}))}catch{}}
+$$('[data-alert]').forEach(i=>i.addEventListener('change',()=>{const k=$$('[data-alert]').filter(x=>x.checked).map(x=>x.dataset.alert);ls.set('field.alerts',JSON.stringify(k));syncAlerts();toast(k.length?'알림을 켰어요':'알림을 껐어요')}));
+syncAlerts();
 $('s-url').value=window.Native?Native.getUrl():'';
 $('saveUrl').onclick=()=>{if(!window.Native)return;Native.setUrl($('s-url').value.trim());toast('저장 주소를 바꿨어요');refresh()};
 $('updBtn').onclick=()=>{try{localStorage.setItem('field.state',JSON.stringify({type:S.type,dest:S.dest,code:S.code,sup:S.sup,mcode:S.mcode,tab:S.tab}))}catch{}Native.reloadUi()};

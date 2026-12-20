@@ -246,6 +246,32 @@ public class MainActivity extends Activity {
             }).start();
         }
 
+        /** 이 폰에서 받을 알림 종류 (mail,due,stock). 비우면 알림을 끈다. */
+        @JavascriptInterface
+        public void setAlerts(String json) {
+            String kinds = "";
+            try {
+                org.json.JSONArray a = new JSONObject(json).optJSONArray("kinds");
+                StringBuilder b = new StringBuilder();
+                for (int i = 0; a != null && i < a.length(); i++) {
+                    String k = a.optString(i);
+                    if (!k.matches("mail|due|stock")) continue;
+                    if (b.length() > 0) b.append(',');
+                    b.append(k);
+                }
+                kinds = b.toString();
+            } catch (Exception ignored) { }
+            String before = prefs.getString("alertKinds", "");
+            prefs.edit().putString("alertKinds", kinds).apply();
+            final boolean on = !kinds.isEmpty();
+            if (kinds.contains("mail") && !before.contains("mail")) prefs.edit().putBoolean("seeded", false).apply();
+            AlertJob.schedule(MainActivity.this, on);
+            if (on && Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread(() -> requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, PERM + 1));
+            }
+            if (on) new Thread(() -> { try { AlertJob.check(MainActivity.this); } catch (Exception ignored) { } }).start();
+        }
+
         @JavascriptInterface
         public void reloadUi() { runOnUiThread(MainActivity.this::loadUi); }
 

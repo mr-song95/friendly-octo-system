@@ -5,13 +5,16 @@
 //   → 장부 규칙대로 지우지 않고, 수정·삭제는 마이너스 줄로 취소한다
 // - 사진(전표·명세표·생산 일보)은 드라이브 'is 명세표'·'is 생산 완료' 폴더에 올린다
 // - 저장 주소를 PC 브라우저로 열면 같은 화면이 뜬다
+// - 알림: ?alerts=1 이 새 발주 메일(읽기만)·납기(장부 '주문' 탭)·생산/자재 부족을 알려 준다
+// - '주문' 탭의 주문을 골라 출고하면 미출고수량이 줄고, 다 나가면 상태가 '출고완료'가 된다
 const SHEET_ID = '1ru-arHrzJ05pcuMcNZ9wZXRfuTllQ78JkcFSPshfKN8';
 const LEDGER_ID = '13cdEtDYK06tqz6yOcjnWPYRLYbVzRLRwkG3-cn8g5kI';
 const FOLDER_SLIP = '1wd0e7vEXZdBxLPi8vc_-p8-38HQHJu2b';   // is 명세표 (출고 명세표·자재 전표)
 const FOLDER_PROD = '1X-ZKzOl3JmmxqU3YNCe0J5M0RJ0-eDFT';   // is 생산 완료 (생산 일보)
 const UI_FILE = 'is 현장 입력 화면.html';                  // 화면 파일 (드라이브에서 가장 새 판을 씀)
 const MIRROR = true;                                        // 현장 장부에 같이 적기
-const COLS = ['id','date','month','type','code','name','dest','destName','qty','unit','boxes','mat','supplier','receiver','memo','by','at','editedAt','supCode','adj','photo'];
+const ORDER_SENDERS = ['ddco@ddco.kr'];                     // 발주 메일 보내는 주소 (새 거래처는 여기에 추가)
+const COLS = ['id','date','month','type','code','name','dest','destName','qty','unit','boxes','mat','supplier','receiver','memo','by','at','editedAt','supCode','adj','photo','order'];
 const NUM = { qty: true, boxes: true, adj: true };
 
 function book_() { return SpreadsheetApp.openById(SHEET_ID); }
@@ -85,6 +88,7 @@ function readAll_(withMaster) {
   if (withMaster !== false) {
     try { o.master = master_(); } catch (e) { o.masterError = String(e); }
     try { o.stock = stock_(); } catch (e) { o.stockError = String(e); }
+    try { o.orders = orders_(); } catch (e) { o.ordersError = String(e); }
   }
   return o;
 }
@@ -146,6 +150,7 @@ function mirror_(e, sign) {
     const boxes = e.boxes === '' || e.boxes === null || e.boxes === undefined ? '' : sign * Number(e.boxes);
     const r = put_(sh, [d, kind, no, cust, e.code, q, boxes]);
     if (r > 2) sh.getRange(r - 1, 8, 1, 4).copyTo(sh.getRange(r, 8, 1, 4)); // 단가·금액 수식
+    if (e.order) { sh.getRange(r, 12).setValue(e.order); applyOrder_(e.order, e.code, q); }
     sh.getRange(r, 13).setValue(memo + (e.destName && !cust ? ' · ' + e.destName : '') + (e.receiver ? ' · 인수 ' + e.receiver : ''));
   } else if (e.type === 'in') {
     put_(L.getSheetByName('입고'), [d, e.supCode || '', e.code, q, '', '', '', '', memo]);
@@ -155,6 +160,89 @@ function mirror_(e, sign) {
     put_(L.getSheetByName('조정'), [d, e.code, sign * adj, (sign < 0 ? '앱 자재 확인 취소' : '앱 자재 확인 ' + e.qty + (e.unit || '')) + ' · ' + e.by + ' · id:' + e.id]);
   }
   return e;
+}
+
+/* ---------- 주문 (현장 장부 '주문' 탭) ---------- */
+// 열: 주문번호, 접수일, 거래처코드, 품목코드, 주문수량, 미출고수량, 픽업·납기일, 상태, 메모
+function orders_() {
+  const sh = ledger_().getSheetByName('주문');
+  if (!sh) return [];
+  return sh.getDataRange().getValues().slice(1).filter(r => r[0] && r[3] && String(r[7]) !== '출고완료')
+    .map(r => [String(r[0]), day_(r[1]), String(r[2]), String(r[3]), Number(r[4]) || 0, r[5] === '' ? Number(r[4]) || 0 : Number(r[5]) || 0, day_(r[6]), String(r[7] || ''), String(r[8] || '')]);
+}
+/** 주문 출고 반영: qty만큼 미출고수량을 줄이고(취소면 늘리고) 상태를 맞춘다 */
+function applyOrder_(no, code, qty) {
+  if (!no) return;
+  const sh = ledger_().getSheetByName('주문');
+  if (!sh) return;
+  const v = sh.getDataRange().getValues();
+  for (let i = 1; i < v.length; i++) {
+    if (String(v[i][0]) === String(no) && String(v[i][3]) === String(code)) {
+      const ordered = Number(v[i][4]) || 0;
+      const remain = (v[i][5] === '' ? ordered : Number(v[i][5]) || 0) - qty;
+      sh.getRange(i + 1, 6).setValue(remain);
+      if (remain <= 0) sh.getRange(i + 1, 8).setValue('출고완료');
+      else if (String(v[i][7]) === '출고완료') sh.getRange(i + 1, 8).setValue('일부 출고');
+      else if (remain < ordered) sh.getRange(i + 1, 8).setValue('일부 출고');
+      return;
+    }
+  }
+}
+
+/* ---------- 알림 ---------- */
+const seoul_ = (d, f) => Utilities.formatDate(d, 'Asia/Seoul', f);
+function mailAlerts_() {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('mailAlerts');
+  if (hit) return JSON.parse(hit);
+  const out = [];
+  if (ORDER_SENDERS.length) {
+    const q = 'from:(' + ORDER_SENDERS.join(' OR ') + ') newer_than:3d -in:sent';
+    GmailApp.search(q, 0, 20).forEach(t => t.getMessages().forEach(m => {
+      const from = String(m.getFrom() || '');
+      if (!ORDER_SENDERS.some(a => from.toLowerCase().indexOf(a) >= 0)) return;
+      if (Date.now() - m.getDate().getTime() > 3 * 86400000) return;
+      const name = from.replace(/<.*>/, '').replace(/"/g, '').trim() || from;
+      out.push({ id: 'mail:' + m.getId(), kind: 'mail', title: '새 발주 메일: ' + name, body: String(m.getSubject() || '(제목 없음)'), at: m.getDate().toISOString() });
+    }));
+  }
+  try { cache.put('mailAlerts', JSON.stringify(out), 600); } catch (e) {}
+  return out;
+}
+function dueAlerts_() {
+  const now = new Date();
+  if (Number(seoul_(now, 'H')) < 7) return [];
+  const today = seoul_(now, 'yyyy-MM-dd'), tmr = seoul_(new Date(now.getTime() + 86400000), 'yyyy-MM-dd');
+  const m = master_();
+  const cust = c => { const d = m.dests.find(x => x[2] === c); const s = { SY: '신영', MI: '명인물류', CS: '칠산', TT: '탄탄', KS: '키친센스', EM: '에버마켓' }[c]; return s || (d ? d[1] : c); };
+  const nm = c => { const i = m.items.find(x => x[0] === c); return i ? String(i[1]).split(' · ')[0] : c; };
+  const out = [];
+  orders_().forEach(o => {
+    const [no, , cc, code, , remain, due, st] = o;
+    const what = cust(cc) + ' ' + nm(code) + ' ' + remain + '개 (' + code + ')';
+    if (!due || st === '확인 필요') out.push({ id: 'due:chk:' + no + ':' + code, kind: 'due', title: '납기일 확인 필요', body: what + ' · 주문 ' + no });
+    else if (due === tmr) out.push({ id: 'due:tmr:' + no + ':' + code + ':' + due, kind: 'due', title: '내일 납기', body: what });
+    else if (due === today) out.push({ id: 'due:today:' + no + ':' + code + ':' + due, kind: 'due', title: '오늘 납기', body: what });
+    else if (due < today) out.push({ id: 'due:late:' + no + ':' + code + ':' + today, kind: 'due', title: '납기 지남 (' + due + ')', body: what });
+  });
+  return out;
+}
+function stockAlerts_() {
+  const st = stock_();
+  const today = seoul_(new Date(), 'yyyy-MM-dd');
+  if (!st.start || today < st.start || Number(seoul_(new Date(), 'H')) < 7) return [];
+  const need = st.items.filter(r => r[3] > 0), short = st.mats.filter(r => r[3] > 0);
+  const out = [];
+  if (need.length) out.push({ id: 'stock:prod:' + today, kind: 'stock', title: '생산 필요 ' + need.length + '종', body: need.slice(0, 5).map(r => r[0] + ' ' + r[3] + '개').join(', ') });
+  if (short.length) out.push({ id: 'stock:mat:' + today, kind: 'stock', title: '자재 부족 ' + short.length + '가지', body: short.slice(0, 5).map(r => (r[4] || r[0]) + ' ' + r[3]).join(', ') });
+  return out;
+}
+function alerts_(kinds) {
+  const k = String(kinds || 'mail,due,stock').split(',');
+  let out = [];
+  const add = (name, fn) => { if (k.indexOf(name) >= 0) { try { out = out.concat(fn()); } catch (e) { out.push({ id: 'err:' + name, kind: 'err', title: '알림 확인 오류', body: String(e), silent: true }); } } };
+  add('mail', mailAlerts_); add('due', dueAlerts_); add('stock', stockAlerts_);
+  return { ok: true, alerts: out };
 }
 
 /* ---------- 사진 ---------- */
@@ -187,6 +275,7 @@ function readUi_() {
 /** PC 브라우저 화면에서 부르는 통로 (google.script.run) */
 function rpc(method, body) {
   if (method === 'POST') return handlePost_(body).getContent();
+  if (method === 'ALERTS') return JSON.stringify(alerts_(body));
   return JSON.stringify(readAll_());
 }
 
@@ -194,6 +283,7 @@ function doGet(e) {
   const p = (e && e.parameter) || {};
   try {
     if (p.ui) return out_(readUi_());
+    if (p.alerts) return out_(alerts_(p.kinds));
     if (p.data) return out_(readAll_());
     const ui = readUi_();
     if (!ui.html) return HtmlService.createHtmlOutput('<p style="font:18px sans-serif;padding:24px">화면 파일을 찾지 못했어요. 지훈님께 알려 주세요.</p>');
@@ -212,11 +302,11 @@ function handlePost_(contents) {
     lock.waitLock(25000);
     const b = JSON.parse(contents);
     const sh = book_().getSheetByName('장부');
-    if (sh.getLastColumn && sh.getLastColumn() < COLS.length) sh.getRange(1, 19, 1, 3).setValues([['거래처·매입처코드', '조정 수량', '사진']]);
+    if (sh.getLastColumn && sh.getLastColumn() < COLS.length) sh.getRange(1, 19, 1, 4).setValues([['거래처·매입처코드', '조정 수량', '사진', '주문번호']]);
     sh.getRange('A:H').setNumberFormat('@');
     sh.getRange('J:J').setNumberFormat('@');
     sh.getRange('L:S').setNumberFormat('@');
-    sh.getRange('U:U').setNumberFormat('@');
+    sh.getRange('U:V').setNumberFormat('@');
     if (b.action === 'add') {
       if (findRow_(sh, b.row.id) < 0) {
         const row = mirror_(Object.assign({}, b.row), 1);
