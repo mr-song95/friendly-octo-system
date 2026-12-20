@@ -1,11 +1,23 @@
-// 아이에스메이드 현장 입력 앱 저장용 스크립트
-// 구글 시트 'is 현장 입력 장부'의 '장부' 탭과 '설정' 탭을 읽고 씁니다.
+// 아이에스메이드 현장 입력 앱 저장용 스크립트 (2판)
+// - 앱 기록: 'is 현장 입력 장부'의 '장부' 탭 (수정·삭제용 원본)
+// - 같은 내용을 '아이에스메이드 현장 장부'의 생산·출고·입고·조정 탭에 한 줄씩 넣는다
+//   → 장부의 재고현황·자재현황 수식이 BOM대로 자재를 자동으로 뺀다
+//   → 장부 규칙대로 지우지 않고, 수정·삭제는 마이너스 줄로 취소한다
+// - 사진(전표·명세표·생산 일보)은 드라이브 'is 명세표'·'is 생산 완료' 폴더에 올린다
+// - 저장 주소를 PC 브라우저로 열면 같은 화면이 뜬다
 const SHEET_ID = '1ru-arHrzJ05pcuMcNZ9wZXRfuTllQ78JkcFSPshfKN8';
-const COLS = ['id','date','month','type','code','name','dest','destName','qty','unit','boxes','mat','supplier','receiver','memo','by','at','editedAt'];
-const NUM = { qty: true, boxes: true };
+const LEDGER_ID = '13cdEtDYK06tqz6yOcjnWPYRLYbVzRLRwkG3-cn8g5kI';
+const FOLDER_SLIP = '1wd0e7vEXZdBxLPi8vc_-p8-38HQHJu2b';   // is 명세표 (출고 명세표·자재 전표)
+const FOLDER_PROD = '1X-ZKzOl3JmmxqU3YNCe0J5M0RJ0-eDFT';   // is 생산 완료 (생산 일보)
+const UI_FILE = 'is 현장 입력 화면.html';                  // 화면 파일 (드라이브에서 가장 새 판을 씀)
+const MIRROR = true;                                        // 현장 장부에 같이 적기
+const COLS = ['id','date','month','type','code','name','dest','destName','qty','unit','boxes','mat','supplier','receiver','memo','by','at','editedAt','supCode','adj','photo'];
+const NUM = { qty: true, boxes: true, adj: true };
 
 function book_() { return SpreadsheetApp.openById(SHEET_ID); }
+function ledger_() { return SpreadsheetApp.openById(LEDGER_ID); }
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+const pad_ = n => ('0' + n).slice(-2);
 
 function text_(k, v) {
   if (v instanceof Date) {
@@ -15,8 +27,41 @@ function text_(k, v) {
   }
   return v === null || v === undefined ? '' : v;
 }
+const day_ = v => v instanceof Date ? Utilities.formatDate(v, 'Asia/Seoul', 'yyyy-MM-dd') : String(v || '').slice(0, 10);
 
-function readAll_() {
+/* ---------- 현장 장부 기준정보 (10분 캐시) ---------- */
+function master_() {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('master2');
+  if (hit) return JSON.parse(hit);
+  const L = ledger_();
+  const vals = name => { const s = L.getSheetByName(name); return s ? s.getDataRange().getValues().slice(1) : []; };
+  const m = {
+    items: vals('품목').filter(r => r[0]).map(r => [String(r[0]), String(r[1]), String(r[8] === '' ? '' : r[8]), String(r[4]), String(r[9]), String(r[10] || '')]),
+    dests: vals('목적지').filter(r => /^\d+$/.test(String(r[0]))).map(r => [String(r[0]), String(r[1]), String(r[3] || '')]),
+    mats: vals('자재').filter(r => r[0]).map(r => [String(r[0]), String(r[1]), String(r[3] || '개'), String(r[4] || '')]),
+    sups: vals('거래처').filter(r => r[0] && String(r[2]) === '매입').map(r => [String(r[0]), String(r[1])]),
+    prices: vals('단가표').filter(r => r[0] && r[1] && r[2] !== '').map(r => [String(r[0]), String(r[1]), Number(r[2]), day_(r[3])])
+  };
+  try { cache.put('master2', JSON.stringify(m), 600); } catch (e) {}
+  return m;
+}
+
+/* ---------- 현장 장부 재고 (수식 결과) ---------- */
+function stock_() {
+  const L = ledger_();
+  const set = L.getSheetByName('설정');
+  const start = set ? day_(set.getRange(2, 2).getValue()) : '';
+  const rows = name => { const s = L.getSheetByName(name); return s ? s.getDataRange().getValues().slice(1) : []; };
+  const n = v => typeof v === 'number' ? v : (v === '' || v === null ? 0 : Number(v) || 0);
+  return {
+    start: start,
+    items: rows('재고현황').filter(r => r[0]).map(r => [String(r[0]), n(r[2]), n(r[3]), n(r[6]), String(r[9] || ''), n(r[10])]),
+    mats: rows('자재현황').filter(r => r[0]).map(r => [String(r[0]), n(r[2]), n(r[3]), n(r[6]), String(r[7] || '')])
+  };
+}
+
+function readAll_(withMaster) {
   const b = book_();
   const sh = b.getSheetByName('장부');
   const v = sh.getDataRange().getValues();
@@ -36,7 +81,12 @@ function readAll_() {
       if (r[0] === 'base') base = JSON.parse(r[1] || '{}');
     } catch (e) {}
   });
-  return { ok: true, entries: entries, cfg: cfg, base: base };
+  const o = { ok: true, entries: entries, cfg: cfg, base: base };
+  if (withMaster !== false) {
+    try { o.master = master_(); } catch (e) { o.masterError = String(e); }
+    try { o.stock = stock_(); } catch (e) { o.stockError = String(e); }
+  }
+  return o;
 }
 
 function rowOf_(r) {
@@ -47,47 +97,150 @@ function rowOf_(r) {
     return String(x);
   });
 }
+function objOf_(row) { const o = {}; COLS.forEach((k, j) => { o[k] = text_(k, row[j]); }); return o; }
 
 function findRow_(sh, id) {
-  const ids = sh.getRange(1, 1, sh.getLastRow(), 1).getValues();
+  const last = sh.getLastRow();
+  if (last < 2) return -1;
+  const ids = sh.getRange(1, 1, last, 1).getValues();
   for (let i = 1; i < ids.length; i++) if (String(ids[i][0]) === String(id)) return i + 1;
   return -1;
 }
 
-// 앱 화면(HTML)은 '화면' 탭 A열에 나눠 담아 둡니다. 앱이 이걸 받아 설치 없이 화면을 바꿉니다.
+/* ---------- 현장 장부에 적기 ---------- */
+function lastDataRow_(sh) {
+  const last = sh.getLastRow();
+  if (last < 2) return 1;
+  const a = sh.getRange(1, 1, last, 1).getValues();
+  for (let i = a.length - 1; i >= 0; i--) if (a[i][0] !== '' && a[i][0] !== null) return i + 1;
+  return 1;
+}
+function put_(sh, row) {
+  const r = lastDataRow_(sh) + 1;
+  sh.getRange(r, 1, 1, row.length).setValues([row]);
+  return r;
+}
+function custOf_(dest) {
+  if (!dest) return 'SY'; // 온라인·재고분은 신영인더스로 청구 (현장 장부 거래처 탭 비고)
+  const d = master_().dests.find(x => x[0] === String(dest));
+  return d ? d[2] : '';
+}
+function curMat_(code) {
+  const s = stock_().mats.find(r => r[0] === code);
+  return s ? s[1] : 0;
+}
+/** sign 1 = 넣기, -1 = 취소 줄 */
+function mirror_(e, sign) {
+  if (!MIRROR || e.type === 'photo') return e;
+  const L = ledger_();
+  const q = sign * (Number(e.qty) || 0);
+  const memo = ['앱 입력' + (sign < 0 ? ' 취소' : ''), e.by, e.memo, 'id:' + e.id].filter(String).join(' · ');
+  const d = String(e.date).slice(0, 10);
+  if (e.type === 'prod') {
+    put_(L.getSheetByName('생산'), [d, e.code, q, memo]);
+  } else if (e.type === 'out') {
+    const sh = L.getSheetByName('출고');
+    const cust = custOf_(e.dest);
+    const kind = cust === 'SY' ? '신영 출고' : cust === 'EM' ? '픽업' : '거래처 출고';
+    const no = (cust || 'X') + '-' + d.slice(5, 7) + d.slice(8, 10) + '-앱';
+    const boxes = e.boxes === '' || e.boxes === null || e.boxes === undefined ? '' : sign * Number(e.boxes);
+    const r = put_(sh, [d, kind, no, cust, e.code, q, boxes]);
+    if (r > 2) sh.getRange(r - 1, 8, 1, 4).copyTo(sh.getRange(r, 8, 1, 4)); // 단가·금액 수식
+    sh.getRange(r, 13).setValue(memo + (e.destName && !cust ? ' · ' + e.destName : '') + (e.receiver ? ' · 인수 ' + e.receiver : ''));
+  } else if (e.type === 'in') {
+    put_(L.getSheetByName('입고'), [d, e.supCode || '', e.code, q, '', '', '', '', memo]);
+  } else if (e.type === 'count') {
+    let adj = Number(e.adj);
+    if (sign > 0) { adj = (Number(e.qty) || 0) - curMat_(e.code); e.adj = adj; }
+    put_(L.getSheetByName('조정'), [d, e.code, sign * adj, (sign < 0 ? '앱 자재 확인 취소' : '앱 자재 확인 ' + e.qty + (e.unit || '')) + ' · ' + e.by + ' · id:' + e.id]);
+  }
+  return e;
+}
+
+/* ---------- 사진 ---------- */
+function savePhoto_(b) {
+  const kind = b.kind === 'prod' ? 'prod' : 'slip';
+  const folder = DriveApp.getFolderById(kind === 'prod' ? FOLDER_PROD : FOLDER_SLIP);
+  const label = { out: '출고명세표', prod: '생산일보', in: '자재전표', count: '자재확인' }[b.type] || '사진';
+  const t = new Date();
+  const name = '앱_' + b.date + '_' + label + '_' + (b.by || '') + '_' + Utilities.formatDate(t, 'Asia/Seoul', 'HHmmss') + '.jpg';
+  const blob = Utilities.newBlob(Utilities.base64Decode(b.data), 'image/jpeg', name);
+  const f = folder.createFile(blob);
+  return f.getUrl();
+}
+
+/* ---------- 화면 ---------- */
 function readUi_() {
-  const sh = book_().getSheetByName('화면');
-  if (!sh || sh.getLastRow() < 1) return { ok: true, html: '', version: 0 };
-  const html = sh.getRange(1, 1, sh.getLastRow(), 1).getValues().map(r => String(r[0])).join('');
-  const m = html.match(/<meta name="ui-version" content="(\d+)">/);
-  return { ok: true, html: html, version: m ? Number(m[1]) : 0 };
+  const it = DriveApp.getFilesByName(UI_FILE);
+  let best = '', ver = 0;
+  while (it.hasNext()) {
+    const f = it.next();
+    if (f.isTrashed && f.isTrashed()) continue;
+    const html = f.getBlob().getDataAsString('UTF-8');
+    const m = html.match(/<meta name="ui-version" content="(\d+)">/);
+    const v = m ? Number(m[1]) : 0;
+    if (v > ver) { ver = v; best = html; }
+  }
+  return { ok: true, html: best, version: ver };
+}
+
+/** PC 브라우저 화면에서 부르는 통로 (google.script.run) */
+function rpc(method, body) {
+  if (method === 'POST') return handlePost_(body).getContent();
+  return JSON.stringify(readAll_());
 }
 
 function doGet(e) {
-  if (e && e.parameter && e.parameter.ui) {
-    try { return out_(readUi_()); } catch (err) { return out_({ ok: false, error: String(err) }); }
+  const p = (e && e.parameter) || {};
+  try {
+    if (p.ui) return out_(readUi_());
+    if (p.data) return out_(readAll_());
+    const ui = readUi_();
+    if (!ui.html) return HtmlService.createHtmlOutput('<p style="font:18px sans-serif;padding:24px">화면 파일을 찾지 못했어요. 지훈님께 알려 주세요.</p>');
+    return HtmlService.createHtmlOutput(ui.html).setTitle('아이에스메이드 현장 입력')
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  } catch (err) {
+    return out_({ ok: false, error: String(err) });
   }
-  try { return out_(readAll_()); } catch (err) { return out_({ ok: false, error: String(err) }); }
 }
 
-function doPost(e) {
+function doPost(e) { return handlePost_(e.postData.contents); }
+
+function handlePost_(contents) {
   const lock = LockService.getScriptLock();
   try {
-    lock.waitLock(20000);
-    const b = JSON.parse(e.postData.contents);
+    lock.waitLock(25000);
+    const b = JSON.parse(contents);
     const sh = book_().getSheetByName('장부');
-    // 날짜·코드가 숫자나 날짜로 바뀌지 않게 글자 칸으로 둡니다.
+    if (sh.getLastColumn && sh.getLastColumn() < COLS.length) sh.getRange(1, 19, 1, 3).setValues([['거래처·매입처코드', '조정 수량', '사진']]);
     sh.getRange('A:H').setNumberFormat('@');
     sh.getRange('J:J').setNumberFormat('@');
-    sh.getRange('L:R').setNumberFormat('@');
+    sh.getRange('L:S').setNumberFormat('@');
+    sh.getRange('U:U').setNumberFormat('@');
     if (b.action === 'add') {
-      if (findRow_(sh, b.row.id) < 0) sh.appendRow(rowOf_(b.row));
+      if (findRow_(sh, b.row.id) < 0) {
+        const row = mirror_(Object.assign({}, b.row), 1);
+        sh.appendRow(rowOf_(row));
+      }
     } else if (b.action === 'update') {
       const n = findRow_(sh, b.row.id);
-      if (n > 0) sh.getRange(n, 1, 1, COLS.length).setValues([rowOf_(b.row)]);
+      if (n > 0) {
+        const old = objOf_(sh.getRange(n, 1, 1, COLS.length).getValues()[0]);
+        mirror_(old, -1);
+        const row = mirror_(Object.assign({}, b.row), 1);
+        sh.getRange(n, 1, 1, COLS.length).setValues([rowOf_(row)]);
+      }
     } else if (b.action === 'delete') {
       const n = findRow_(sh, b.id);
-      if (n > 0) sh.deleteRow(n);
+      if (n > 0) {
+        mirror_(objOf_(sh.getRange(n, 1, 1, COLS.length).getValues()[0]), -1);
+        sh.deleteRow(n);
+      }
+    } else if (b.action === 'photo') {
+      if (findRow_(sh, b.id) < 0) {
+        const url = savePhoto_(b);
+        sh.appendRow(rowOf_({ id: b.id, date: b.date, month: String(b.date).slice(0, 7), type: 'photo', code: '', name: b.label || '사진', qty: 0, unit: '장', memo: b.memo || '', by: b.by || '', at: new Date().toISOString(), mat: b.type || '', photo: url }));
+      }
     } else if (b.action === 'config') {
       const cs = book_().getSheetByName('설정');
       cs.getRange('A2:B3').setValues([['main', JSON.stringify(b.main || {})], ['base', JSON.stringify(b.base || {})]]);

@@ -10,7 +10,12 @@ import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.content.ContentValues;
+import android.os.Build;
+import android.provider.MediaStore;
 import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -54,7 +59,7 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
-        s.setAllowContentAccess(false);
+        s.setAllowContentAccess(true);
         s.setSupportMultipleWindows(false);
         s.setMediaPlaybackRequiresUserGesture(true);
 
@@ -70,8 +75,83 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams params) {
+                if (fileCb != null) fileCb.onReceiveValue(null);
+                fileCb = cb;
+                openChooser();
+                return true;
+            }
+        });
         setContentView(web);
         loadUi();
+    }
+
+    static final int PICK = 41, PERM = 42;
+    ValueCallback<Uri[]> fileCb;
+    Uri cameraUri;
+
+    /** 카메라로 찍기 + 갤러리에서 고르기. 찍은 사진은 사진첩(MediaStore)에 저장된다. */
+    void openChooser() {
+        if (Build.VERSION.SDK_INT < 29 && checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE}, PERM);
+            return;
+        }
+        Intent gallery = new Intent(Intent.ACTION_GET_CONTENT);
+        gallery.addCategory(Intent.CATEGORY_OPENABLE);
+        gallery.setType("image/*");
+        Intent chooser = Intent.createChooser(gallery, "사진 올리기");
+        cameraUri = null;
+        try {
+            ContentValues cv = new ContentValues();
+            cv.put(MediaStore.Images.Media.DISPLAY_NAME, "현장_" + System.currentTimeMillis() + ".jpg");
+            cv.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+            cameraUri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv);
+            if (cameraUri != null) {
+                Intent cam = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                cam.putExtra(MediaStore.EXTRA_OUTPUT, cameraUri);
+                cam.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                if (cam.resolveActivity(getPackageManager()) != null) chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{cam});
+            }
+        } catch (Exception ignored) { cameraUri = null; }
+        try { startActivityForResult(chooser, PICK); } catch (Exception e) { finishPick(null); }
+    }
+
+    void finishPick(Uri[] result) {
+        if (fileCb != null) fileCb.onReceiveValue(result);
+        fileCb = null;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        if (code == PERM) {
+            if (res.length > 0 && res[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) openChooser();
+            else {
+                Intent gallery = new Intent(Intent.ACTION_GET_CONTENT);
+                gallery.addCategory(Intent.CATEGORY_OPENABLE);
+                gallery.setType("image/*");
+                cameraUri = null;
+                try { startActivityForResult(Intent.createChooser(gallery, "사진 올리기"), PICK); } catch (Exception e) { finishPick(null); }
+            }
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int code, int result, Intent data) {
+        if (code != PICK) { super.onActivityResult(code, result, data); return; }
+        if (result != RESULT_OK) {
+            if (cameraUri != null) try { getContentResolver().delete(cameraUri, null, null); } catch (Exception ignored) { }
+            finishPick(null);
+            return;
+        }
+        Uri picked = data != null ? data.getData() : null;
+        if (picked != null) {
+            if (cameraUri != null) try { getContentResolver().delete(cameraUri, null, null); } catch (Exception ignored) { }
+            finishPick(new Uri[]{picked});
+        } else if (cameraUri != null) {
+            finishPick(new Uri[]{cameraUri});
+        } else finishPick(null);
     }
 
     static final String BASE = "file:///android_asset/index.html";
@@ -136,7 +216,7 @@ public class MainActivity extends Activity {
                 try {
                     String u = scriptUrl();
                     if (u.isEmpty()) throw new Exception("nourl");
-                    text = http(u, "POST".equals(method) ? body : null);
+                    text = "POST".equals(method) ? http(u, body) : http(u + (u.contains("?") ? "&" : "?") + "data=1", null);
                     ok = true;
                 } catch (Exception e) {
                     text = e.getMessage() == null ? "net" : e.getMessage();
