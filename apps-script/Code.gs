@@ -8,6 +8,7 @@
 // - 알림: ?alerts=1 이 새 발주 메일(읽기만)·납기(장부 '주문' 탭)·생산/자재 부족을 알려 준다
 // - 사람마다 번호(4~8자리)로 들어온다. 돈 관련(단가·정산·금액)은 지훈님·아버님만 받고,
 //   나머지 직원은 스크립트가 금액을 아예 빼고 보낸다. 번호가 없으면 아무것도 보내지 않는다.
+// - 받을 돈: 현장 장부 '미수금' 탭을 보여 주고, 입금 확인은 '입금' 탭에 한 줄씩 적는다 (지훈님·아버님만)
 // - '주문' 탭의 주문을 골라 출고하면 미출고수량이 줄고, 다 나가면 상태가 '출고완료'가 된다
 const SHEET_ID = '1ru-arHrzJ05pcuMcNZ9wZXRfuTllQ78JkcFSPshfKN8';
 const LEDGER_ID = '13cdEtDYK06tqz6yOcjnWPYRLYbVzRLRwkG3-cn8g5kI';
@@ -133,6 +134,7 @@ function readAll_(me) {
       o.master = money_(me) ? m : { items: m.items, dests: m.dests, mats: m.mats, sups: m.sups, prices: [] };
     } catch (e) { o.masterError = String(e); }
     if (me.role === 'admin') o.people = people_();
+    if (money_(me)) { try { o.ar = ar_(); } catch (e) { o.arError = String(e); } }
     try { o.stock = stock_(); } catch (e) { o.stockError = String(e); }
     try { o.orders = orders_(); } catch (e) { o.ordersError = String(e); }
   }
@@ -232,6 +234,37 @@ function applyOrder_(no, code, qty) {
       else if (remain < ordered) sh.getRange(i + 1, 8).setValue('일부 출고');
       return;
     }
+  }
+}
+
+/* ---------- 받을 돈 (현장 장부 '미수금'·'입금' 탭) ---------- */
+function ar_() {
+  const L = ledger_();
+  const n = v => typeof v === 'number' ? v : Number(String(v || '').replace(/,/g, '')) || 0;
+  const ms = L.getSheetByName('미수금');
+  const rows = ms ? ms.getDataRange().getValues().map((r, i) => [String(r[0] || ''), String(r[1] || ''), n(r[2]), n(r[3]), n(r[4]), n(r[5]), i + 1]).slice(1).filter(r => r[0]) : [];
+  const ps = L.getSheetByName('입금');
+  const pays = ps ? ps.getDataRange().getValues().slice(1).filter(r => r[0] !== '' && r[1]).map(r => [day_(r[0]), String(r[1]), n(r[2]), String(r[3] || '')]) : [];
+  return { rows: rows, pays: pays.slice(-40).reverse() };
+}
+function pay_(b, me) {
+  const L = ledger_();
+  const sh = L.getSheetByName('입금');
+  const tag = 'id:' + b.id;
+  const v = sh.getDataRange().getValues();
+  if (b.action === 'pay') {
+    if (v.some(r => String(r[3]).indexOf(tag) >= 0)) return; // 같은 입금 두 번 안 적기
+    const amt = Math.round(Number(b.amount) || 0);
+    if (!amt || !b.cust) return;
+    put_(sh, [String(b.date).slice(0, 10), String(b.cust), amt, ['앱 입금 확인', me.who, b.memo, tag].filter(x => x).join(' · ')]);
+  } else if (b.action === 'unpay') {
+    const r = v.find(x => String(x[3]).indexOf(tag) >= 0 && String(x[3]).indexOf('취소') < 0);
+    if (!r || v.some(x => String(x[3]).indexOf('입금 취소') >= 0 && String(x[3]).indexOf(tag) >= 0)) return;
+    put_(sh, [Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd'), r[1], -Number(r[2]), '앱 입금 취소 · ' + me.who + ' · ' + tag]);
+  } else if (b.action === 'arbase') {
+    const ms = L.getSheetByName('미수금');
+    const a = ms.getDataRange().getValues();
+    for (let i = 1; i < a.length; i++) if (String(a[i][0]) === String(b.cust)) { ms.getRange(i + 1, 3).setValue(b.amount === '' ? '' : Math.round(Number(b.amount) || 0)); break; }
   }
 }
 
@@ -358,7 +391,7 @@ function handlePost_(contents) {
   if (me.setup) return out_({ ok: false, error: 'setup' });
   if (b.action === 'read') return out_(readAll_(me));
   if (b.action === 'alerts') return out_(alerts_(b.kinds, me));
-  if (b.action === 'config' && !money_(me)) return out_({ ok: false, error: '권한이 없어요' });
+  if ((b.action === 'config' || b.action === 'pay' || b.action === 'unpay' || b.action === 'arbase') && !money_(me)) return out_({ ok: false, error: '권한이 없어요' });
   if (b.row) b.row.by = me.who;   // 입력자는 번호로 정해진다
   if (b.action === 'photo') b.by = me.who;
   const lock = LockService.getScriptLock();
@@ -394,6 +427,8 @@ function handlePost_(contents) {
         const url = savePhoto_(b);
         sh.appendRow(rowOf_({ id: b.id, date: b.date, month: String(b.date).slice(0, 7), type: 'photo', code: '', name: b.label || '사진', qty: 0, unit: '장', memo: b.memo || '', by: b.by || '', at: new Date().toISOString(), mat: b.type || '', photo: url }));
       }
+    } else if (b.action === 'pay' || b.action === 'unpay' || b.action === 'arbase') {
+      pay_(b, me);
     } else if (b.action === 'config') {
       const cs = book_().getSheetByName('설정');
       cs.getRange('A2:B3').setValues([['main', JSON.stringify(b.main || {})], ['base', JSON.stringify(b.base || {})]]);
