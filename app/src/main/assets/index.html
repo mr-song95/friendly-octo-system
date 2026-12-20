@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>아이에스메이드 현장 입력</title>
-<meta name="ui-version" content="8">
+<meta name="ui-version" content="9">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 /* ===== tokens ===== */
@@ -291,6 +291,20 @@ details.adv summary{cursor:pointer;min-height:48px;display:flex;align-items:cent
 .alrow:last-child{border-bottom:0}
 .alrow small{display:block;font-weight:500;color:var(--sub);font-size:12px}
 .alrow input{width:24px;height:24px;accent-color:var(--blue);flex:none}
+
+.lock{position:fixed;inset:0;z-index:20;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px}
+.lock .box{width:100%;max-width:380px;text-align:center}
+.lock .mark{margin:0 auto 16px;width:52px;height:52px;font-size:18px;border-radius:14px}
+.lock h2{margin:0 0 6px;font-size:22px}
+.lock p{color:var(--sub);font-size:15px;margin:0 0 18px;line-height:1.5}
+.lock input{text-align:center;font-size:30px;letter-spacing:.4em;font-weight:800;min-height:64px;margin-bottom:12px}
+.lock .big{width:100%}
+.lock .err{color:var(--red);font-weight:700;min-height:1.5em;margin:10px 0 0}
+.prow{display:grid;grid-template-columns:minmax(0,1fr) 110px auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.prow:last-child{border-bottom:0}
+.prow b{display:block}.prow small{color:var(--sub);font-size:12px}
+.prow input{min-height:44px;text-align:center;letter-spacing:.2em}
+.prow .ghost{min-height:44px;padding:0 12px}
 @media(min-width:900px){.wrap{max-width:760px}.pick{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
 </head>
@@ -400,8 +414,15 @@ details.adv summary{cursor:pointer;min-height:48px;display:flex;align-items:cent
   <section id="v-set" hidden>
     <div class="pagehead"><h2>설정</h2></div>
     <div class="card">
-      <p class="lab">입력자</p><div class="seg" id="c-by2"></div>
-      <p class="hint">이 폰(또는 이 PC)에서 입력하는 사람이에요.</p>
+      <p class="lab">지금 들어온 사람</p><p style="margin:0;font-size:20px;font-weight:800" id="meName">-</p>
+      <p class="hint" id="meRole"></p>
+      <div class="exp"><button class="ghost" id="switchWho">다른 사람 번호로 들어가기</button></div>
+    </div>
+    <div class="card" id="peopleCard" hidden>
+      <p class="lab">사람별 번호 <small>지훈님만 보여요</small></p>
+      <div id="peopleRows"></div>
+      <div class="prow"><div><input type="text" id="newWho" placeholder="새 직원 이름" style="letter-spacing:0;text-align:left"></div><input type="password" id="newWhoPin" inputmode="numeric" maxlength="8" placeholder="번호"><button class="ghost" id="addWho">추가</button></div>
+      <p class="hint">돈 관련(단가·정산·금액)은 지훈님과 아버님만 봐요. 새로 넣는 직원은 모두 못 봐요.</p>
     </div>
     <div class="card" id="alertCard">
       <p class="lab">알림 받기</p>
@@ -436,6 +457,14 @@ details.adv summary{cursor:pointer;min-height:48px;display:flex;align-items:cent
   <button class="ghost" id="cancelEdit" hidden>취소</button>
   <button class="big" id="save" disabled>저장</button>
 </div></div>
+<div class="lock" id="lock" hidden><div class="box">
+  <span class="mark">IS</span>
+  <h2 id="lockTitle">번호를 넣어 주세요</h2>
+  <p id="lockText">지훈님께 받은 번호를 넣으면 들어가요.</p>
+  <input type="password" id="pinIn" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="····">
+  <button class="big" id="pinBtn">들어가기</button>
+  <p class="err" id="pinErr"></p>
+</div></div>
 <div class="toast" id="toast" hidden><span id="toastMsg"></span><button id="undo">되돌리기</button></div>
 <script>
 {
@@ -447,16 +476,17 @@ const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+
 const fmt=n=>Number(n||0).toLocaleString();
 const ls={get(k,d){try{return localStorage.getItem(k)??d}catch{return d}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 const GS=()=>!!(window.google&&google.script&&google.script.run);
-const canSave=()=>!!(window.Native||GS());
+const canSaveApp=()=>!!(window.Native||GS());const canSave=()=>canSaveApp()&&!!PIN;
 
-const BYS=['아버님','박부장','지훈'];
+let BYS=['아버님','박부장','지훈'];
 const TYPES={out:'출고',prod:'생산',in:'입고',count:'확인',photo:'사진'};
 const LINE_ORDER=['탱크','4단','퍼팩트','컴팩트','라이트','나비'];
 const PHOTO={out:['출고 명세표 사진 올리기','찍어서 올리면 저녁에 읽어 장부에 넣어요. 앱에 이미 넣은 출고는 찍지 않아도 돼요.'],
   prod:['생산 일보 사진 올리기','찍어서 올리면 저녁에 읽어 장부에 넣어요. 앱에 이미 넣은 생산은 찍지 않아도 돼요.'],
   in:['자재 전표 사진만 올리기','자재가 많으면 전표만 찍어도 돼요. 저녁에 읽어 장부에 넣어요.']};
 
-let M={items:[],dests:[],mats:[],sups:[],prices:[]},ST=null,ORD=[];
+let M={items:[],dests:[],mats:[],sups:[],prices:[]},ST=null,ORD=[],ME=null,PEOPLE=[];let PIN=ls.get('field.pin','');
+const money=()=>!!ME&&(ME.role==='admin'||ME.role==='full');
 const S={tab:'in',type:'out',dest:'1',code:'',sup:'',mcode:'',mq:'',qty:'',boxes:'',receiver:'',memo:'',date:today(),by:ls.get('field.by',''),editId:null,month:today().slice(0,7),day:'',ltype:'all',lby:'',pickWho:false,matAll:false,order:''};
 let entries=[],rows=[],lastSaved=null,delArm=null,readOnly=false;
 
@@ -510,8 +540,7 @@ function renderForm(){
     const st=stockMat(S.mcode);
     if(st&&started()){$('matStock').innerHTML=`장부 재고 ${fmt(st[1])}${esc(m?m[2]:'')}${st[3]>0?'<br>부족':''}`;$('matStock').className=st[3]>0?'low':''}else{$('matStock').innerHTML='';$('matStock').className=''}
   }
-  chips('c-by',BYS.map(b=>[b,b]),S.by,'by');chips('c-by2',BYS.map(b=>[b,b]),S.by,'by');
-  $('whoCard').hidden=!!S.by&&!S.pickWho;$('whoBtn').textContent=S.by||'입력자';$('whoBtn').classList.toggle('empty',!S.by);
+  $('whoCard').hidden=true;$('whoBtn').textContent=ME?ME.who:'번호';$('whoBtn').classList.toggle('empty',!ME);
   $('boxCell').hidden=!it;$('slipRow').hidden=S.type!=='out'&&S.type!=='in';
   $('qtyLab').textContent=(S.type==='count'?'지금 남은 수량':'수량')+' ('+unit()+')';
   $('quick').innerHTML=[10,50,100,500].map(n=>`<button data-add="${n}">+${n}</button>`).join('')+'<button data-add="0">0으로</button>';
@@ -609,8 +638,14 @@ function renderSettle(){const L=scoped();const sum=a=>a.reduce((s,e)=>s+(+e.qty|
   $('csv').hidden=!window.Native}
 
 /* ---------- shell ---------- */
-function renderAll(){renderForm();renderToday();renderDays();
-  if(S.tab==='list')renderList();if(S.tab==='stock'||ST)renderStock();if(S.tab==='sum')renderSettle();
+function renderAll(){
+  const mo=money();$('t-sum').hidden=!mo;if(S.tab==='sum'&&!mo){S.tab='in';['in','list','stock','sum','set'].forEach(k=>{$('t-'+k).setAttribute('aria-selected',k==='in');$('v-'+k).hidden=k!=='in'});$('savebar').hidden=false}
+  $$('nav.tabs .wrap').forEach(x=>x.style.gridTemplateColumns=`repeat(${mo?5:4},minmax(0,1fr))`);
+  const names=new Set(['아버님','박부장','지훈']);PEOPLE.forEach(p=>names.add(p.who));rows.forEach(e=>e.by&&names.add(e.by));BYS=[...names];
+  $('meName').textContent=ME?ME.who:'-';$('meRole').textContent=ME?(mo?'돈 관련까지 모두 볼 수 있어요.':'입력·장부·재고 수량만 볼 수 있어요. 단가·정산은 안 보여요.'):'';
+  renderPeople();
+  renderForm();renderToday();renderDays();
+  if(S.tab==='list')renderList();if(S.tab==='stock'||ST)renderStock();if(S.tab==='sum'&&mo)renderSettle();
   $('verNote').textContent='화면 '+(document.querySelector('meta[name=ui-version]')||{}).content+'판'+(GS()?' · PC 화면':'')}
 function setTab(t){S.tab=t;['in','list','stock','sum','set'].forEach(k=>{$('t-'+k).setAttribute('aria-selected',k===t);$('v-'+k).hidden=k!==t});
   $('savebar').hidden=t!=='in';renderAll();window.scrollTo(0,0)}
@@ -618,7 +653,8 @@ function banner(msg){$('banner').hidden=!msg;$('banner').textContent=msg||''}
 let toastT;function toast(msg,undo){$('toastMsg').textContent=msg;$('undo').hidden=!undo;$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').hidden=true,undo?7000:3500)}
 
 const api={n:0,p:{},
-  call(method,body){return new Promise((res,rej)=>{const id='r'+(++api.n);api.p[id]={res,rej};const payload=body?JSON.stringify(body):'';
+  call(method,body){return new Promise((res,rej)=>{const id='r'+(++api.n);api.p[id]={res,rej};
+    if(method==='GET'){method='POST';body={action:'read'}}const payload=JSON.stringify({...body,pin:body&&body.pin!==undefined?body.pin:PIN});
     if(window.Native)Native.request(id,method,payload);
     else if(GS())google.script.run.withSuccessHandler(t=>window.__resp(id,true,t)).withFailureHandler(e=>window.__resp(id,false,String(e&&e.message||e))).rpc(method,payload);
     else{delete api.p[id];return rej(new Error('noapp'))}
@@ -641,7 +677,8 @@ function view(){let list=server.entries;
   for(const op of pending)list=applyOp(list,op);
   rows=list.map(norm);if(server.master)M=server.master;ST=server.stock||null;ORD=server.orders||[];subMonth();netNote();renderAll()}
 let uiChecked=false;
-function apply(j){server={entries:j.entries||[],cfg:j.cfg||{},base:j.base||{},master:j.master||server.master,stock:j.stock||server.stock,orders:j.orders||server.orders};saveServer();loaded=true;view();
+function apply(j){const first=!ME&&!!j.me;if(j.me){ME=j.me;S.by=ME.who;ls.set('field.by',ME.who)}if(j.people)PEOPLE=j.people;server={entries:j.entries||[],cfg:j.cfg||{},base:j.base||{},master:j.master||server.master,stock:j.stock||server.stock,orders:j.orders||server.orders};saveServer();loaded=true;view();
+  if(first)try{syncAlerts()}catch{}
   if(!uiChecked&&window.Native&&Native.checkUi){uiChecked=true;try{Native.checkUi()}catch{}}return j}
 window.__uiReady=v=>{$('upd').hidden=false};
 function setNet(){const n=pending.length;const el=$('net');let st,t;
@@ -663,14 +700,14 @@ let flushing=false;
 async function flush(){if(flushing||!pending.length)return;flushing=true;
   try{while(pending.length){const op=pending[0];const j=await api.call('POST',op);srvSeq++;pending.shift();savePending();
       server={entries:j.entries||[],cfg:j.cfg||{},base:j.base||{},master:j.master||server.master,stock:j.stock||server.stock,orders:j.orders||server.orders};saveServer();loaded=true;online=true}}
-  catch(e){const m=e&&e.message;online=!(m==='timeout'||m==='net'||/^(java|Unable|Failed|connect)/i.test(m||''));if(!online||m==='noapp'||m==='nourl'){flushing=false;view();netErr(e);return}
+  catch(e){if(lockFor(e)){flushing=false;view();return}const m=e&&e.message;online=!(m==='timeout'||m==='net'||/^(java|Unable|Failed|connect)/i.test(m||''));if(!online||m==='noapp'||m==='nourl'){flushing=false;view();netErr(e);return}
     /* 장부가 거절한 줄: 폰에 남겨 두고 알림 */flushing=false;view();netErr(e);return}
   flushing=false;view()}
 function enqueue(op){pending.push(op);savePending();view();return flush()}
 let loading=false;
 async function refresh(){if(pending.length)await flush();if(loading||pending.length)return;loading=true;const s0=srvSeq;
-  try{const j=await api.call('GET');online=true;if(srvSeq===s0&&!pending.length)apply(j)}
-  catch(e){online=false;netErr(e)}
+  try{const j=await api.call('GET');online=true;hideLock();if(srvSeq===s0&&!pending.length)apply(j)}
+  catch(e){if(lockFor(e)){online=true;loading=false;return}online=false;netErr(e)}
   loading=false}
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 function record(){const it=isItem();const i=item(S.code),m=mat(S.mcode);
@@ -713,6 +750,29 @@ function copyText(t){try{if(window.Native){Native.copy(t);toast('복사했어요
   const fb=()=>{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();let ok=false;try{ok=document.execCommand('copy')}catch{}a.remove();toast(ok?'복사했어요':'복사가 안 됐어요')};
   if(navigator.clipboard)navigator.clipboard.writeText(t).then(()=>toast('복사했어요'),fb);else fb()}
 
+/* ---------- 번호 ---------- */
+let lockMode='pin';
+function showLock(mode,msg){lockMode=mode;$('lock').hidden=false;$('pinErr').textContent=msg||'';$('pinIn').value='';
+  if(mode==='setup'){$('lockTitle').textContent='처음 설정';$('lockText').textContent='지훈님이 쓸 번호(숫자 4~8자리)를 정해 주세요. 다른 사람 번호는 들어간 뒤 설정에서 정해요.';$('pinBtn').textContent='번호 정하기'}
+  else{$('lockTitle').textContent='번호를 넣어 주세요';$('lockText').textContent='지훈님께 받은 번호를 넣으면 들어가요.';$('pinBtn').textContent='들어가기'}
+  setTimeout(()=>$('pinIn').focus(),50)}
+function hideLock(){$('lock').hidden=true}
+async function submitPin(){const v=$('pinIn').value.trim();if(!/^\d{4,8}$/.test(v)){$('pinErr').textContent='숫자 4~8자리를 넣어 주세요';return}
+  $('pinBtn').disabled=true;$('pinErr').textContent='';
+  try{if(lockMode==='setup'){await api.call('POST',{action:'setpin',who:'지훈',newPin:v,pin:''})}
+    const old=PIN;PIN=v;try{const j=await api.call('GET');ls.set('field.pin',v);if(old!==v){server={entries:[],cfg:{},base:{}};saveServer()}hideLock();online=true;apply(j);syncAlerts();flush()}
+    catch(e){PIN=old;throw e}}
+  catch(e){const m=e&&e.message;$('pinErr').textContent=m==='pin'?'번호가 맞지 않아요':m==='locked'?'틀린 번호가 많아서 10분 동안 막혔어요':m==='noapp'?'앱이나 저장 주소에서 열어 주세요':m==='timeout'||m==='net'?'인터넷 연결을 확인해 주세요':String(m||'다시 해 주세요')}
+  $('pinBtn').disabled=false}
+function lockFor(e){const m=e&&e.message;if(m==='pin'){showLock('pin',PIN?'번호가 바뀌었거나 맞지 않아요':'');return true}if(m==='setup'){showLock('setup');return true}if(m==='locked'){showLock('pin','틀린 번호가 많아서 10분 동안 막혔어요');return true}return false}
+function renderPeople(){const adm=ME&&ME.role==='admin';$('peopleCard').hidden=!adm;if(!adm)return;
+  const names=['지훈','아버님','박부장'];PEOPLE.forEach(p=>{if(!names.includes(p.who))names.push(p.who)});
+  $('peopleRows').innerHTML=names.map(n=>{const has=PEOPLE.some(p=>p.who===n);const mo=n==='지훈'||n==='아버님';
+    return `<div class="prow"><div><b>${esc(n)}</b><small>${has?'번호 있음':'번호 없음'} · ${mo?'돈 관련 봄':'돈 관련 못 봄'}</small></div><input type="password" inputmode="numeric" maxlength="8" placeholder="새 번호" data-pinfor="${esc(n)}"><button class="ghost" data-setpin="${esc(n)}">${has?'바꾸기':'정하기'}</button></div>`}).join('')}
+async function setPinFor(who,v){if(!/^\d{4,8}$/.test(v)){toast('번호는 숫자 4~8자리예요');return}
+  try{const j=await api.call('POST',{action:'setpin',who,newPin:v});if(j.people)PEOPLE=j.people;if(who===ME.who){PIN=v;ls.set('field.pin',v);syncAlerts()}renderPeople();toast(who+' 번호를 정했어요')}
+  catch(e){toast(String(e&&e.message||'저장하지 못했어요'))}}
+
 /* ---------- events ---------- */
 document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;const box=b.parentElement;
   if(box?.dataset.key&&b.dataset.v!==undefined){const k=box.dataset.key;S[k]=b.dataset.v;
@@ -730,6 +790,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b
   if(b.dataset.shift){shiftMonth(+b.dataset.shift);return}
   if(b.dataset.lt){S.ltype=b.dataset.lt;renderList();return}
   if(b.dataset.lby!==undefined){S.lby=b.dataset.lby;renderList();return}
+  if(b.dataset.setpin){const i=document.querySelector(`[data-pinfor="${CSS.escape(b.dataset.setpin)}"]`);setPinFor(b.dataset.setpin,i?i.value.trim():'');return}
   if(b.dataset.edit){loadEdit(b.dataset.edit);return}
   if(b.dataset.del){del(b.dataset.del);return}
   if(b.dataset.copycust!==undefined){const c=settleData()[+b.dataset.copycust];if(!c)return;
@@ -747,7 +808,10 @@ $('direct').addEventListener('input',()=>{const v=$('direct').value.trim().toUpp
 $('photoBtn').onclick=()=>{if(!canSave()){toast('앱이나 저장 주소에서 열어야 올릴 수 있어요');return}$('photoIn').value='';$('photoIn').click()};
 $('photoIn').addEventListener('change',()=>sendPhoto($('photoIn').files[0]));
 $('matAll').onclick=()=>{S.matAll=true;renderStock()};
-$('whoBtn').onclick=()=>{S.pickWho=true;if(S.tab!=='in')setTab('in');else{renderForm();window.scrollTo(0,0)}};
+$('whoBtn').onclick=()=>setTab('set');
+$('switchWho').onclick=()=>showLock('pin');
+$('pinBtn').onclick=submitPin;$('pinIn').addEventListener('keydown',e=>{if(e.key==='Enter')submitPin()});
+$('addWho').onclick=()=>{const n=$('newWho').value.trim();if(!n){toast('이름을 넣어 주세요');return}setPinFor(n,$('newWhoPin').value.trim()).then(()=>{$('newWho').value='';$('newWhoPin').value=''})};
 $('save').onclick=save;
 $('cancelEdit').onclick=()=>{S.editId=null;S.qty='';S.boxes='';S.memo='';S.receiver='';S.date=today();renderAll()};
 $('undo').onclick=async()=>{const id=lastSaved;lastSaved=null;$('toast').hidden=true;if(!id)return;await enqueue({action:'delete',id});toast('되돌렸어요')};
@@ -762,18 +826,20 @@ try{const d=JSON.parse(localStorage.getItem('field.state')||'null');if(d&&d.type
 setInterval(()=>{try{localStorage.setItem('field.state',JSON.stringify({type:S.type,dest:S.dest,code:S.code,sup:S.sup,mcode:S.mcode,tab:S.tab,ltype:S.ltype,lby:S.lby}))}catch{}},3000);
 $('urlBox').hidden=!window.Native;
 /* ---------- 알림 설정 ---------- */
-function alertKinds(){try{const v=JSON.parse(ls.get('field.alerts','null'));if(Array.isArray(v))return v}catch{}return S.by==='지훈'?['mail','due']:[]}
+function alertKinds(){try{const v=JSON.parse(ls.get('field.alerts','null'));if(Array.isArray(v))return v}catch{}return ME&&ME.who==='지훈'?['mail','due']:[]}
 function syncAlerts(){const k=alertKinds();$$('[data-alert]').forEach(i=>i.checked=k.includes(i.dataset.alert));
   const can=!!(window.Native&&Native.setAlerts);$('alertCard').hidden=!can&&!GS();$$('[data-alert]').forEach(i=>i.disabled=!can);
   $('alertHint').textContent=can?'이 폰에서 받을 알림이에요. 사람마다 따로 켜고 끌 수 있어요.':'알림은 폰 앱에서 켜요.';
-  if(can)try{Native.setAlerts(JSON.stringify({kinds:k}))}catch{}}
+  const mail=document.querySelector('[data-alert="mail"]').closest('label');mail.hidden=!money();
+  const kk=money()?k:k.filter(x=>x!=='mail');
+  if(can&&PIN&&ME)try{Native.setAlerts(JSON.stringify({kinds:ME?kk:[],pin:PIN}))}catch{}}
 $$('[data-alert]').forEach(i=>i.addEventListener('change',()=>{const k=$$('[data-alert]').filter(x=>x.checked).map(x=>x.dataset.alert);ls.set('field.alerts',JSON.stringify(k));syncAlerts();toast(k.length?'알림을 켰어요':'알림을 껐어요')}));
 syncAlerts();
 $('s-url').value=window.Native?Native.getUrl():'';
 $('saveUrl').onclick=()=>{if(!window.Native)return;Native.setUrl($('s-url').value.trim());toast('저장 주소를 바꿨어요');refresh()};
 $('updBtn').onclick=()=>{try{localStorage.setItem('field.state',JSON.stringify({type:S.type,dest:S.dest,code:S.code,sup:S.sup,mcode:S.mcode,tab:S.tab}))}catch{}Native.reloadUi()};
 if(!S.sup)S.sup='YS';
-setTab(S.tab||'in');view();banner(loaded?'':'장부에 연결하는 중이에요…');refresh();
+setTab(S.tab||'in');view();banner(loaded?'':'장부에 연결하는 중이에요…');if(!PIN&&canSaveApp())showLock('pin');refresh();
 setInterval(()=>{if(!document.hidden&&!saving)refresh()},30000);
 addEventListener('online',()=>refresh());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});

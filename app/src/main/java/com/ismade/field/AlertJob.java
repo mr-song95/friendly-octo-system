@@ -63,7 +63,9 @@ public class AlertJob extends JobService {
         String url = p.getString("url", "");
         if (url.isEmpty()) url = MainActivity.DEFAULT_URL;
         if (url.isEmpty()) return;
-        String q = url + (url.contains("?") ? "&" : "?") + "alerts=1&kinds=" + URLEncoder.encode(kinds, "UTF-8");
+        String pin = p.getString("pin", "");
+        if (pin.isEmpty()) return;
+        String q = url + (url.contains("?") ? "&" : "?") + "alerts=1&kinds=" + URLEncoder.encode(kinds, "UTF-8") + "&pin=" + URLEncoder.encode(pin, "UTF-8");
         JSONObject j = new JSONObject(MainActivity.http(q, null));
         JSONArray a = j.optJSONArray("alerts");
         if (a == null) return;

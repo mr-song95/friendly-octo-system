@@ -6,6 +6,8 @@
 // - 사진(전표·명세표·생산 일보)은 드라이브 'is 명세표'·'is 생산 완료' 폴더에 올린다
 // - 저장 주소를 PC 브라우저로 열면 같은 화면이 뜬다
 // - 알림: ?alerts=1 이 새 발주 메일(읽기만)·납기(장부 '주문' 탭)·생산/자재 부족을 알려 준다
+// - 사람마다 번호(4~8자리)로 들어온다. 돈 관련(단가·정산·금액)은 지훈님·아버님만 받고,
+//   나머지 직원은 스크립트가 금액을 아예 빼고 보낸다. 번호가 없으면 아무것도 보내지 않는다.
 // - '주문' 탭의 주문을 골라 출고하면 미출고수량이 줄고, 다 나가면 상태가 '출고완료'가 된다
 const SHEET_ID = '1ru-arHrzJ05pcuMcNZ9wZXRfuTllQ78JkcFSPshfKN8';
 const LEDGER_ID = '13cdEtDYK06tqz6yOcjnWPYRLYbVzRLRwkG3-cn8g5kI';
@@ -16,6 +18,46 @@ const MIRROR = true;                                        // 현장 장부에 
 const ORDER_SENDERS = ['ddco@ddco.kr'];                     // 발주 메일 보내는 주소 (새 거래처는 여기에 추가)
 const COLS = ['id','date','month','type','code','name','dest','destName','qty','unit','boxes','mat','supplier','receiver','memo','by','at','editedAt','supCode','adj','photo','order'];
 const NUM = { qty: true, boxes: true, adj: true };
+
+/* ---------- 번호와 권한 ---------- */
+// 돈 관련을 볼 수 있는 사람은 이 두 명뿐. 새로 넣는 사람은 모두 'staff'(돈 관련 못 봄).
+const ROLE_OF = { '지훈': 'admin', '아버님': 'full' };
+const roleOf_ = who => ROLE_OF[who] || 'staff';
+const money_ = me => !!me && (me.role === 'admin' || me.role === 'full');
+function props_() { return PropertiesService.getScriptProperties(); }
+function pins_() { try { return JSON.parse(props_().getProperty('pins') || '{}'); } catch (e) { return {}; } }
+function hash_(pin) {
+  let salt = props_().getProperty('salt');
+  if (!salt) { salt = Utilities.getUuid(); props_().setProperty('salt', salt); }
+  return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + ':' + pin, Utilities.Charset.UTF_8));
+}
+/** 번호 확인. 아직 아무 번호도 없으면 setup, 틀리면 null. 틀린 번호가 10분에 20번 넘으면 잠깐 막는다. */
+function auth_(pin) {
+  const P = pins_();
+  if (!Object.keys(P).length) return { setup: true };
+  const c = CacheService.getScriptCache();
+  const fails = Number(c.get('pinFails') || 0);
+  if (fails >= 20) throw new Error('locked');
+  const u = P[hash_(String(pin || ''))];
+  if (!u) { if (pin) c.put('pinFails', String(fails + 1), 600); return null; }
+  return { who: u.who, role: roleOf_(u.who) };
+}
+function people_() { const P = pins_(); return Object.keys(P).map(h => ({ who: P[h].who, role: roleOf_(P[h].who) })); }
+function setPin_(me, b) {
+  const who = String(b.who || '').trim().slice(0, 20), pin = String(b.newPin || '');
+  if (!who) return { ok: false, error: '이름이 비었어요' };
+  if (!/^\d{4,8}$/.test(pin)) return { ok: false, error: '번호는 숫자 4~8자리예요' };
+  const P = pins_();
+  if (me && me.setup) { if (who !== '지훈') return { ok: false, error: '처음에는 지훈님 번호부터 정해요' }; }
+  else if (!me || me.role !== 'admin') return { ok: false, error: '번호는 지훈님만 정할 수 있어요' };
+  const h = hash_(pin);
+  if (P[h] && P[h].who !== who) return { ok: false, error: '다른 사람이 쓰는 번호예요' };
+  Object.keys(P).forEach(k => { if (P[k].who === who) delete P[k]; });
+  if (!b.remove) P[h] = { who: who };
+  if (b.remove && who === '지훈') return { ok: false, error: '지훈님 번호는 지울 수 없어요' };
+  props_().setProperty('pins', JSON.stringify(P));
+  return { ok: true, people: people_() };
+}
 
 function book_() { return SpreadsheetApp.openById(SHEET_ID); }
 function ledger_() { return SpreadsheetApp.openById(LEDGER_ID); }
@@ -64,7 +106,7 @@ function stock_() {
   };
 }
 
-function readAll_(withMaster) {
+function readAll_(me) {
   const b = book_();
   const sh = b.getSheetByName('장부');
   const v = sh.getDataRange().getValues();
@@ -84,9 +126,13 @@ function readAll_(withMaster) {
       if (r[0] === 'base') base = JSON.parse(r[1] || '{}');
     } catch (e) {}
   });
-  const o = { ok: true, entries: entries, cfg: cfg, base: base };
-  if (withMaster !== false) {
-    try { o.master = master_(); } catch (e) { o.masterError = String(e); }
+  const o = { ok: true, entries: entries, cfg: money_(me) ? cfg : {}, base: base, me: me || null };
+  if (me) {
+    try {
+      const m = master_();
+      o.master = money_(me) ? m : { items: m.items, dests: m.dests, mats: m.mats, sups: m.sups, prices: [] };
+    } catch (e) { o.masterError = String(e); }
+    if (me.role === 'admin') o.people = people_();
     try { o.stock = stock_(); } catch (e) { o.stockError = String(e); }
     try { o.orders = orders_(); } catch (e) { o.ordersError = String(e); }
   }
@@ -138,7 +184,7 @@ function mirror_(e, sign) {
   if (!MIRROR || e.type === 'photo') return e;
   const L = ledger_();
   const q = sign * (Number(e.qty) || 0);
-  const memo = ['앱 입력' + (sign < 0 ? ' 취소' : ''), e.by, e.memo, 'id:' + e.id].filter(String).join(' · ');
+  const memo = ['앱 입력' + (sign < 0 ? ' 취소' : ''), e.by, e.memo, 'id:' + e.id].filter(x => x !== undefined && x !== null && x !== '').join(' · ');
   const d = String(e.date).slice(0, 10);
   if (e.type === 'prod') {
     put_(L.getSheetByName('생산'), [d, e.code, q, memo]);
@@ -237,8 +283,9 @@ function stockAlerts_() {
   if (short.length) out.push({ id: 'stock:mat:' + today, kind: 'stock', title: '자재 부족 ' + short.length + '가지', body: short.slice(0, 5).map(r => (r[4] || r[0]) + ' ' + r[3]).join(', ') });
   return out;
 }
-function alerts_(kinds) {
-  const k = String(kinds || 'mail,due,stock').split(',');
+function alerts_(kinds, me) {
+  let k = String(kinds || 'mail,due,stock').split(',');
+  if (!money_(me)) k = k.filter(x => x !== 'mail'); // 발주 메일 알림은 지훈님·아버님만
   let out = [];
   const add = (name, fn) => { if (k.indexOf(name) >= 0) { try { out = out.concat(fn()); } catch (e) { out.push({ id: 'err:' + name, kind: 'err', title: '알림 확인 오류', body: String(e), silent: true }); } } };
   add('mail', mailAlerts_); add('due', dueAlerts_); add('stock', stockAlerts_);
@@ -274,17 +321,19 @@ function readUi_() {
 
 /** PC 브라우저 화면에서 부르는 통로 (google.script.run) */
 function rpc(method, body) {
-  if (method === 'POST') return handlePost_(body).getContent();
-  if (method === 'ALERTS') return JSON.stringify(alerts_(body));
-  return JSON.stringify(readAll_());
+  return handlePost_(body).getContent();
 }
 
 function doGet(e) {
   const p = (e && e.parameter) || {};
   try {
     if (p.ui) return out_(readUi_());
-    if (p.alerts) return out_(alerts_(p.kinds));
-    if (p.data) return out_(readAll_());
+    if (p.alerts) {
+      const me = auth_(p.pin);
+      if (!me || me.setup) return out_({ ok: false, error: 'pin' });
+      return out_(alerts_(p.kinds, me));
+    }
+    if (p.data) return out_({ ok: false, error: 'pin' }); // 읽기는 번호와 함께 POST로만
     const ui = readUi_();
     if (!ui.html) return HtmlService.createHtmlOutput('<p style="font:18px sans-serif;padding:24px">화면 파일을 찾지 못했어요. 지훈님께 알려 주세요.</p>');
     return HtmlService.createHtmlOutput(ui.html).setTitle('아이에스메이드 현장 입력')
@@ -297,10 +346,24 @@ function doGet(e) {
 function doPost(e) { return handlePost_(e.postData.contents); }
 
 function handlePost_(contents) {
+  let b;
+  try { b = JSON.parse(contents); } catch (e) { return out_({ ok: false, error: 'bad' }); }
+  let me;
+  try { me = auth_(b.pin); } catch (e) { return out_({ ok: false, error: 'locked' }); }
+  if (b.action === 'setpin') {
+    const r = setPin_(me, b);
+    return out_(r);
+  }
+  if (!me) return out_({ ok: false, error: 'pin' });
+  if (me.setup) return out_({ ok: false, error: 'setup' });
+  if (b.action === 'read') return out_(readAll_(me));
+  if (b.action === 'alerts') return out_(alerts_(b.kinds, me));
+  if (b.action === 'config' && !money_(me)) return out_({ ok: false, error: '권한이 없어요' });
+  if (b.row) b.row.by = me.who;   // 입력자는 번호로 정해진다
+  if (b.action === 'photo') b.by = me.who;
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(25000);
-    const b = JSON.parse(contents);
     const sh = book_().getSheetByName('장부');
     if (sh.getLastColumn && sh.getLastColumn() < COLS.length) sh.getRange(1, 19, 1, 4).setValues([['거래처·매입처코드', '조정 수량', '사진', '주문번호']]);
     sh.getRange('A:H').setNumberFormat('@');
@@ -338,7 +401,7 @@ function handlePost_(contents) {
       return out_({ ok: false, error: 'unknown action' });
     }
     SpreadsheetApp.flush();
-    return out_(readAll_());
+    return out_(readAll_(me));
   } catch (err) {
     return out_({ ok: false, error: String(err) });
   } finally {

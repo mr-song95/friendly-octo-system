@@ -261,6 +261,10 @@ public class MainActivity extends Activity {
                 }
                 kinds = b.toString();
             } catch (Exception ignored) { }
+            String pin = "";
+            try { pin = new JSONObject(json).optString("pin", ""); } catch (Exception ignored) { }
+            if (!pin.matches("\\d{4,8}")) pin = "";
+            prefs.edit().putString("pin", pin).apply();
             String before = prefs.getString("alertKinds", "");
             prefs.edit().putString("alertKinds", kinds).apply();
             final boolean on = !kinds.isEmpty();
