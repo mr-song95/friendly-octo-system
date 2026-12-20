@@ -1,5 +1,8 @@
 plugins { id 'com.android.application' }
 
+def urlFile = rootProject.file('script-url.txt')
+def scriptUrl = urlFile.exists() ? urlFile.text.trim() : ''
+
 android {
     namespace 'com.ismade.field'
     compileSdk 35
@@ -8,11 +11,13 @@ android {
         minSdk 24
         targetSdk 35
         versionCode Integer.parseInt(System.getenv('BUILD_NUMBER') ?: '1')
-        versionName "1.0." + (System.getenv('BUILD_NUMBER') ?: '1')
+        versionName "2.0." + (System.getenv('BUILD_NUMBER') ?: '1')
+        buildConfigField 'String', 'SCRIPT_URL', '"' + scriptUrl + '"'
     }
     buildTypes {
         release { minifyEnabled false; signingConfig signingConfigs.debug }
     }
+    buildFeatures { buildConfig true }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

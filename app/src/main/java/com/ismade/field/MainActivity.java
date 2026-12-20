@@ -2,189 +2,170 @@ package com.ismade.field;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
-import android.graphics.Bitmap;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
-import android.view.Gravity;
-import android.view.View;
-import android.view.ViewGroup;
-import android.webkit.CookieManager;
-import android.webkit.WebChromeClient;
-import android.webkit.WebResourceError;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.Button;
-import android.widget.FrameLayout;
-import android.widget.LinearLayout;
-import android.widget.ProgressBar;
-import android.widget.TextView;
+
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 
 /**
  * 아이에스메이드 현장 입력 앱.
- * Claude에 만든 현장 입력 페이지를 앱 화면 안에 띄운다.
- * 기록은 그 페이지의 저장소에 그대로 쌓인다.
+ * 화면은 앱 안의 assets/index.html, 기록은 지훈님 구글 시트(Apps Script 웹 앱)에 저장한다.
+ * 로그인 없이 쓴다.
  */
 public class MainActivity extends Activity {
 
-    static final String HOME = "https://claude.ai/artifact/H5P3EaDKGnwihDPAmD2HWi";
+    /** 빌드할 때 넣는 기본 저장 주소. 앱 설정에서 바꿀 수 있다. */
+    static final String DEFAULT_URL = BuildConfig.SCRIPT_URL;
 
     WebView web;
-    ProgressBar bar;
-    LinearLayout errorBox;
+    SharedPreferences prefs;
 
-    @SuppressLint("SetJavaScriptEnabled")
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#E9EAEC"));
+        prefs = getSharedPreferences("field", MODE_PRIVATE);
 
         web = new WebView(this);
+        web.setBackgroundColor(Color.parseColor("#E9EAEC"));
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
-        s.setDatabaseEnabled(true);
-        s.setLoadWithOverviewMode(true);
-        s.setUseWideViewPort(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
         s.setSupportMultipleWindows(false);
-        s.setJavaScriptCanOpenWindowsAutomatically(false);
         s.setMediaPlaybackRequiresUserGesture(true);
-        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
 
-        CookieManager cm = CookieManager.getInstance();
-        cm.setAcceptCookie(true);
-        cm.setAcceptThirdPartyCookies(web, true);
-
+        web.addJavascriptInterface(new Bridge(), "Native");
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
-                if (inApp(u)) return false;
-                openOutside(u);
+                if ("file".equals(u.getScheme())) return false;
+                if ("https".equals(u.getScheme())) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) { }
+                }
                 return true;
             }
+        });
+        setContentView(web);
+        web.loadUrl("file:///android_asset/index.html");
+    }
 
-            @Override
-            public void onPageStarted(WebView v, String url, Bitmap icon) {
-                bar.setVisibility(View.VISIBLE);
-                errorBox.setVisibility(View.GONE);
-            }
+    String scriptUrl() {
+        String u = prefs.getString("url", "");
+        return u.isEmpty() ? DEFAULT_URL : u;
+    }
 
-            @Override
-            public void onPageFinished(WebView v, String url) {
-                bar.setVisibility(View.GONE);
-                CookieManager.getInstance().flush();
-            }
+    class Bridge {
+        @JavascriptInterface
+        public String getUrl() { return scriptUrl(); }
 
-            @Override
-            public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
-                if (r.isForMainFrame()) {
-                    bar.setVisibility(View.GONE);
-                    errorBox.setVisibility(View.VISIBLE);
+        @JavascriptInterface
+        public void setUrl(String u) {
+            if (u == null) u = "";
+            u = u.trim();
+            if (!u.isEmpty() && !u.startsWith("https://script.google.com/")) return;
+            prefs.edit().putString("url", u).apply();
+        }
+
+        @JavascriptInterface
+        public void request(final String id, final String method, final String body) {
+            new Thread(() -> {
+                boolean ok = false;
+                String text;
+                try {
+                    String u = scriptUrl();
+                    if (u.isEmpty()) throw new Exception("nourl");
+                    text = http(u, "POST".equals(method) ? body : null);
+                    ok = true;
+                } catch (Exception e) {
+                    text = e.getMessage() == null ? "net" : e.getMessage();
                 }
-            }
-        });
-        web.setWebChromeClient(new WebChromeClient() {
-            @Override
-            public void onProgressChanged(WebView v, int p) {
-                bar.setProgress(p);
-            }
-        });
-        web.setDownloadListener((url, ua, cd, mime, len) -> {
-            if (url != null && url.startsWith("https://")) openOutside(Uri.parse(url));
-        });
-        root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                final String js = "window.__resp(" + JSONObject.quote(id) + "," + ok + "," + JSONObject.quote(text) + ")";
+                runOnUiThread(() -> web.evaluateJavascript(js, null));
+            }).start();
+        }
 
-        bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        bar.setMax(100);
-        bar.getProgressDrawable().setTint(Color.parseColor("#FF4F00"));
-        root.addView(bar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4), Gravity.TOP));
+        @JavascriptInterface
+        public void copy(String text) {
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(ClipData.newPlainText("현장 입력", text));
+        }
 
-        errorBox = new LinearLayout(this);
-        errorBox.setOrientation(LinearLayout.VERTICAL);
-        errorBox.setGravity(Gravity.CENTER);
-        errorBox.setBackgroundColor(Color.parseColor("#E9EAEC"));
-        errorBox.setPadding(dp(32), dp(32), dp(32), dp(32));
-        TextView msg = new TextView(this);
-        msg.setText("인터넷에 연결되지 않았어요.\n연결을 확인하고 다시 눌러 주세요.");
-        msg.setTextSize(18);
-        msg.setTextColor(Color.parseColor("#111214"));
-        msg.setGravity(Gravity.CENTER);
-        errorBox.addView(msg);
-        Button retry = new Button(this);
-        retry.setText("다시 불러오기");
-        retry.setTextSize(18);
-        retry.setOnClickListener(v -> web.reload());
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(56));
-        lp.topMargin = dp(20);
-        errorBox.addView(retry, lp);
-        errorBox.setVisibility(View.GONE);
-        root.addView(errorBox, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        setContentView(root);
-
-        Uri link = linkFrom(getIntent());
-        if (link != null) web.loadUrl(link.toString());
-        else if (saved != null) web.restoreState(saved);
-        else web.loadUrl(HOME);
-    }
-
-    /** 메일의 Claude 로그인 링크를 이 앱으로 열었을 때 그 주소. */
-    static Uri linkFrom(Intent i) {
-        if (i == null || !Intent.ACTION_VIEW.equals(i.getAction())) return null;
-        Uri u = i.getData();
-        return u != null && inApp(u) ? u : null;
-    }
-
-    @Override
-    protected void onNewIntent(Intent i) {
-        super.onNewIntent(i);
-        setIntent(i);
-        Uri link = linkFrom(i);
-        if (link != null) web.loadUrl(link.toString());
-    }
-
-    /** claude.ai와 그 페이지가 쓰는 주소는 앱 안에서, 나머지는 브라우저로 연다. */
-    static boolean inApp(Uri u) {
-        if (!"https".equals(u.getScheme())) return false;
-        String h = u.getHost();
-        if (h == null) return false;
-        return h.equals("claude.ai") || h.endsWith(".claude.ai")
-                || h.endsWith(".anthropic.com") || h.equals("anthropic.com")
-                || h.endsWith(".claudeusercontent.com") || h.endsWith(".claude.site");
-    }
-
-    void openOutside(Uri u) {
-        try {
-            startActivity(new Intent(Intent.ACTION_VIEW, u));
-        } catch (Exception ignored) {
+        @JavascriptInterface
+        public void share(String name, String text) {
+            runOnUiThread(() -> {
+                Intent i = new Intent(Intent.ACTION_SEND);
+                i.setType("text/plain");
+                i.putExtra(Intent.EXTRA_SUBJECT, name);
+                i.putExtra(Intent.EXTRA_TEXT, text);
+                try { startActivity(Intent.createChooser(i, name)); } catch (Exception ignored) { }
+            });
         }
     }
 
-    int dp(int v) {
-        return Math.round(v * getResources().getDisplayMetrics().density);
+    /** Apps Script 웹 앱 호출. POST 뒤 주소 이동(302)은 GET으로 따라간다. */
+    static String http(String url, String postBody) throws Exception {
+        String method = postBody != null ? "POST" : "GET";
+        for (int hop = 0; hop < 6; hop++) {
+            HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(30000);
+            c.setRequestMethod(method);
+            if ("POST".equals(method)) {
+                c.setDoOutput(true);
+                c.setRequestProperty("Content-Type", "text/plain; charset=utf-8");
+                try (OutputStream o = c.getOutputStream()) {
+                    o.write(postBody.getBytes(StandardCharsets.UTF_8));
+                }
+            }
+            int code = c.getResponseCode();
+            if (code >= 300 && code < 400) {
+                String loc = c.getHeaderField("Location");
+                c.disconnect();
+                if (loc == null || !loc.startsWith("https://")) throw new Exception("redirect");
+                url = loc;
+                method = "GET";
+                continue;
+            }
+            InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+            ByteArrayOutputStream b = new ByteArrayOutputStream();
+            if (in != null) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) b.write(buf, 0, n);
+                in.close();
+            }
+            c.disconnect();
+            if (code >= 400) throw new Exception("http " + code);
+            return b.toString("UTF-8");
+        }
+        throw new Exception("redirect");
     }
 
     @Override
     public void onBackPressed() {
         if (web.canGoBack()) web.goBack();
         else super.onBackPressed();
-    }
-
-    @Override
-    protected void onSaveInstanceState(Bundle out) {
-        super.onSaveInstanceState(out);
-        web.saveState(out);
-    }
-
-    @Override
-    protected void onPause() {
-        super.onPause();
-        CookieManager.getInstance().flush();
     }
 }
