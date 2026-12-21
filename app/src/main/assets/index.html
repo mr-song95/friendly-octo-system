@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ismade</title>
-<meta name="ui-version" content="26">
+<meta name="ui-version" content="27">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 /* ===== tokens ===== */
@@ -177,6 +177,14 @@ details.more .in{padding:4px 16px 16px}
 .pvbody p{margin:40px 16px;text-align:center;font-size:16px;line-height:1.5}
 .pvbody p a{color:#fff;font-weight:800}
 .cmhead{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:6px}.cmhead b{font-size:16px}.cmhead small{color:var(--sub);font-size:12px;font-weight:600;text-align:right}
+.cmrow{cursor:pointer}.cmrow.open{border-bottom:0}
+.cmd{background:var(--sunk);border-radius:12px;padding:12px;margin:0 0 10px}
+.cmtop b{display:block;font-size:20px;font-weight:900;color:var(--acc)}.cmtop span{display:block;font-size:13px;color:var(--sub);font-weight:600;margin-top:2px}
+.cmparts{margin-top:8px;display:grid;gap:2px}
+.cmp{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid var(--line)}.cmp:last-child{border-bottom:0}
+.cmp .c{font-weight:700;font-size:14px}.cmp .n{font-size:12px;color:var(--sub)}
+.cmp b{font-size:18px;font-weight:900;white-space:nowrap}.cmp b small{font-size:12px;margin-left:2px}
+.cmp.lim b{color:var(--red)}.cmp.lim .c::after{content:' · 막는 자재';color:var(--red);font-size:12px}
 .mrow .dae{grid-column:1/-1;margin-top:-4px;display:grid;gap:4px}
 .mrow .dae .dr{display:flex;align-items:baseline;justify-content:space-between;gap:10px;background:var(--acc-soft);border-radius:10px;padding:7px 12px}
 .mrow .dae .dr span{font-size:14px;font-weight:700;color:var(--ink);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -502,7 +510,7 @@ details.adv summary{cursor:pointer;min-height:48px;display:flex;align-items:cent
     <div class="pagehead"><h2>자재 재고 <small id="matCount" style="font-size:14px;color:var(--sub);font-weight:700"></small></h2></div>
     <div class="notice" id="matNotice" hidden></div>
     <div class="kpis" id="matKpis" hidden></div>
-    <div class="card" id="canMake" hidden><div class="cmhead"><b>자재로 만들 수 있는 대수</b><small id="cmNote"></small></div><div id="cmList"></div><button class="ghost" id="cmMore" hidden style="width:100%;margin-top:8px"></button></div>
+    <div class="card" id="canMake" hidden><div class="cmhead"><b>제품 카탈로그 · 지금 만들 수 있는 대수</b><small id="cmNote"></small></div><input type="search" id="cmQ" placeholder="제품 찾기 (예: 탱크 4단, 나비 4XL, BC-F-1)" autocomplete="off" style="margin-bottom:6px"><div id="cmList"></div><button class="ghost" id="cmMore" hidden style="width:100%;margin-top:8px"></button></div>
     <div class="cbar"><input type="text" id="matQ" placeholder="자재 코드·이름 찾기" autocomplete="off"><select id="matSup" style="width:auto;min-width:130px"></select></div>
     <div class="seg" id="matFil" style="margin-bottom:12px"><button data-f="all">전체<small id="mfAll"></small></button><button data-f="short">부족<small id="mfShort"></small></button><button data-f="order">발주 중<small id="mfOrder"></small></button></div>
     <div class="card" id="matStockList"></div>
@@ -743,19 +751,30 @@ function useBlock(code,val){const U=matUse();
   const rows=[...g.entries()].map(([q,cs])=>[Math.floor(h/q),cs]).sort((a,b)=>b[0]-a[0]).map(([n,cs])=>{const nm=cs.map(([c])=>{const i=item(c);return i?shortName(i[1]).split(' · ')[0]:c});const uniq=[...new Set(nm)];
     return `<div class="dr${n?'':' zero'}"><span>${esc(uniq.slice(0,2).join(', '))}${uniq.length>2?' 외 '+(uniq.length-2):''} <small style="color:var(--sub);font-weight:600">(1대 ${fmt(cs[0][1])})</small></span><b>${fmt(n)}<small>대분</small></b></div>`});
   return `<div class="dae">${rows.slice(0,4).join('')}${rows.length>4?`<div class="none">그 밖 ${rows.length-4}묶음</div>`:''}</div>`}
-function canMakeList(){if(!BOMC.rows||!ST)return null;const st=started();const have=new Map();let any=false;
-  (ST.mats||[]).forEach(r=>{const v=st?r[1]:r[5];if(v!=null)any=true;have.set(r[0],Math.max(0,Number(v)||0))});if(!any)return[];
-  const by=new Map();BOMC.rows.forEach(([c,m,q])=>{(by.get(c)||by.set(c,[]).get(c)).push([m,q])});
+function cmHave(){const st=started();const have=new Map();let any=false;(ST.mats||[]).forEach(r=>{const v=st?r[1]:r[5];if(v!=null)any=true;have.set(r[0],Math.max(0,Number(v)||0))});return{have,any}}
+function cmBy(){if(cmBy.of===BOMC.rows&&cmBy.m)return cmBy.m;const by=new Map();BOMC.rows.forEach(([c,m,q])=>{(by.get(c)||by.set(c,[]).get(c)).push([m,q])});cmBy.of=BOMC.rows;cmBy.m=by;return by}
+function canMakeList(){if(!BOMC.rows||!ST)return null;const{have,any}=cmHave();if(!any)return[];const by=cmBy();
   return M.items.filter(live).filter(i=>by.has(i[0])).map(i=>{let n=Infinity,lim=null;by.get(i[0]).forEach(([m,q])=>{const h=have.get(m)||0;const k=Math.floor(h/q);if(k<n){n=k;lim={m,q,h}}});return{code:i[0],name:i[1],n:n===Infinity?0:n,lim}})
     .sort((a,b)=>b.n-a.n||a.code.localeCompare(b.code))}
+/* 제품을 누르면: 맨 위에 지금 몇 대 가능·막는 자재, 아래에 부품표 자재마다 1대 소요량·재고·몇 대분 (단가·원가는 돈 보는 분만) */
+function cmDetail(x){const{have}=cmHave();const T=matTables();const mo=money()&&T.hasP;const parts=(cmBy().get(x.code)||[]).map(([m,q])=>{const h=have.get(m)||0;const mm=mat(m);const p=T.pm.get(m);const pr=p&&p[5]!==''&&p[5]!=null?Number(String(p[5]).replace(/,/g,''))||0:null;
+    return{m,q,h,n:Math.floor(h/q),name:(mm&&mm[1])||(ST.mats.find(r=>r[0]===m)||[])[4]||m,unit:(p&&p[3])||(mm&&mm[2])||'개',pr}}).sort((a,b)=>a.n-b.n||a.name.localeCompare(b.name));
+  const lim=parts[0];const cost=parts.reduce((s2,r)=>s2+(r.pr?r.pr*r.q:0),0),noP=parts.filter(r=>!r.pr).length;
+  return `<div class="cmd"><div class="cmtop"><div><b>지금 ${fmt(x.n)}대 생산 가능</b>${lim?`<span>막는 자재: ${esc(lim.name)} (재고 ${fmt(lim.h)}, 1대 ${fmt(lim.q)})</span>`:''}${mo?`<span>1대 자재 원가 ${fmt(Math.round(cost))}원${noP?` · 단가 없는 자재 ${noP}개 빠짐`:''}</span>`:''}</div></div>
+    <div class="cmparts">${parts.map(r=>`<div class="cmp${r===lim?' lim':''}"><div><div class="c">${esc(r.name)}</div><div class="n">${esc(r.m)} · 1대 ${fmt(r.q)}${esc(r.unit)} · 재고 ${fmt(r.h)}${mo&&r.pr?' · '+fmt(r.pr)+'원':''}</div></div><b>${fmt(r.n)}<small>대분</small></b></div>`).join('')}</div></div>`}
 function renderCanMake(){const box=$('canMake');if(!box)return;if(!ST){box.hidden=true;return}bomLoad();box.hidden=false;const L=canMakeList();
   if(!L){$('cmNote').textContent='';$('cmList').innerHTML=`<div class="empty">${BOMC.busy?'부품표 불러오는 중…':/unknown action/.test(BOMC.err)?'장부 저장 스크립트를 바꾸면 보여요':/규칙 없음/.test(BOMC.err)?'장부에 부품표 연결을 준비 중이에요':BOMC.err?'인터넷이 되면 보여요':'부품표 불러오는 중…'}</div>`;$('cmMore').hidden=true;return}
   if(!L.length){$('cmNote').textContent='';$('cmList').innerHTML='<div class="empty">실사 수량이 들어가면 보여요</div>';$('cmMore').hidden=true;return}
   const ok=L.filter(x=>x.n>0).length;$('cmNote').textContent=`${L.length}가지 중 ${ok}가지 가능${testMode()?' · 시험 계산':''}`;
-  const show=S.cmAll?L:L.slice(0,8);
-  $('cmList').innerHTML=show.map(x=>{const lm=x.lim?mat(x.lim.m):null;const ln=x.lim?(lm&&lm[1]||x.lim.m):'';
-    return `<div class="st cmrow"><div><div class="c">${esc(x.code)}</div><div class="n">${esc(shortName(x.name))}${x.lim?` · 모자란 자재: ${esc(ln)} (재고 ${fmt(x.lim.h)}, 1대에 ${fmt(x.lim.q)})`:''}</div></div>${x.n>0?'<span class="pill ok">가능</span>':'<span class="pill low">못 만듦</span>'}<div class="v">${fmt(x.n)}<small>대</small></div></div>`}).join('');
-  $('cmMore').hidden=L.length<=8;$('cmMore').textContent=S.cmAll?'접기':`모두 보기 (${L.length}가지)`}
+  const toks=String(S.cmQ||'').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const F=toks.length?L.filter(x=>{const h=(x.code+' '+x.name).toLowerCase();return toks.every(t=>h.includes(t))}):L;
+  const show=S.cmAll||toks.length?F.slice(0,60):F.slice(0,8);
+  $('cmList').innerHTML=show.length?show.map(x=>{const lm=x.lim?mat(x.lim.m):null;const ln=x.lim?(lm&&lm[1]||x.lim.m):'';const open=S.cmOpen===x.code;
+    return `<div class="st cmrow${open?' open':''}" data-cm="${esc(x.code)}" role="button" tabindex="0" aria-expanded="${open}"><div><div class="c">${esc(x.code)} <span style="font-weight:700">${esc(shortName(x.name))}</span></div><div class="n">${x.lim?`막는 자재: ${esc(ln)} (재고 ${fmt(x.lim.h)}, 1대 ${fmt(x.lim.q)})`:''} · 눌러서 자재 보기</div></div>${x.n>0?'<span class="pill ok">가능</span>':'<span class="pill low">못 만듦</span>'}<div class="v">${fmt(x.n)}<small>대</small></div></div>${open?cmDetail(x):''}`}).join(''):'<div class="empty">맞는 제품이 없어요</div>';
+  $('cmMore').hidden=toks.length>0||L.length<=8;$('cmMore').textContent=S.cmAll?'접기':`모두 보기 (${L.length}가지)`}
+$('cmQ').addEventListener('input',()=>{S.cmQ=$('cmQ').value;renderCanMake()});
+$('cmList').addEventListener('click',ev=>{const r=ev.target.closest('[data-cm]');if(!r)return;S.cmOpen=S.cmOpen===r.dataset.cm?'':r.dataset.cm;renderCanMake()});
+$('cmList').addEventListener('keydown',ev=>{if(ev.key!=='Enter'&&ev.key!==' ')return;const r=ev.target.closest('[data-cm]');if(!r)return;ev.preventDefault();S.cmOpen=S.cmOpen===r.dataset.cm?'':r.dataset.cm;renderCanMake()});
 $('cmMore').onclick=()=>{S.cmAll=!S.cmAll;renderCanMake()};
 const PV={ids:[],i:0,cache:new Map()};
 function pvOpen(ids,i){PV.ids=ids;PV.i=i||0;$('pv').hidden=false;pvShow()}
