@@ -1,4 +1,4 @@
-// 아이에스메이드 현장 입력 앱 저장용 스크립트 (7판)
+// 아이에스메이드 현장 입력 앱 저장용 스크립트 (8판)
 // - 3판: 재고 실사 한꺼번에 입력('실사' 탭에 모아 두기) + 실사 마감(기초재고·시작일, 다시 셀 때는 조정 줄)
 // - 3판: '규칙' 탭으로 여는 범용 읽기·쓰기. 앞으로 새 표 보기·새 입력은 '규칙' 탭에 한 줄 넣고 화면만 바꾸면 되고,
 //        이 스크립트는 다시 배포하지 않아도 된다. 쓰기는 덧붙이기만(장부 규칙: 지우지 않기), 수식(=)은 못 넣는다.
@@ -143,7 +143,7 @@ function readAll_(me) {
     try { o.count = countView_(); } catch (e) { o.countError = String(e); }
     o.tables = tables_(me);
     try { o.uiv = uiVer_(); } catch (e) {}
-    o.server = 7;
+    o.server = 8;
   }
   return o;
 }
@@ -648,12 +648,27 @@ function ruleAlerts_(me) {
   });
   return out;
 }
+/* 8판: 폰 앱(13번)은 mail·due·stock만 서버에 보내므로, 사람마다 고른 알림을 서버에 적어 두고 합친다. 알림 테스트도 여기서. */
+const ALERT_KINDS = ['mail', 'due', 'stock', 'rules'];
+function alertPrefs_(me, kinds) {
+  const P = JSON.parse(props_().getProperty('alertPrefs') || '{}');
+  if (kinds !== undefined) { P[me.who] = (Array.isArray(kinds) ? kinds : []).map(String).filter(x => ALERT_KINDS.indexOf(x) >= 0); props_().setProperty('alertPrefs', JSON.stringify(P)); }
+  return P[me.who];
+}
+function alertTest_(me) {
+  const t = { id: 'test:' + me.who + ':' + Date.now(), kind: 'test', title: 'ismade 알림 테스트', body: '이 알림이 보이면 폰 알림이 잘 와요', at: new Date().toISOString() };
+  props_().setProperty('alertTest:' + me.who, JSON.stringify(t));
+  return t;
+}
 function alerts_(kinds, me) {
   let k = String(kinds || 'mail,due,stock').split(',');
+  const pref = me && !me.setup ? alertPrefs_(me) : null;
+  if (Array.isArray(pref) && String(kinds || '') !== '') pref.forEach(x => { if (k.indexOf(x) < 0) k.push(x); }); // 폰이 알림을 켰을 때만 합친다
   if (!money_(me)) k = k.filter(x => x !== 'mail'); // 발주 메일 알림은 지훈님·아버님만
   let out = [];
   const add = (name, fn) => { if (k.indexOf(name) >= 0) { try { out = out.concat(fn()); } catch (e) { out.push({ id: 'err:' + name, kind: 'err', title: '알림 확인 오류', body: String(e), silent: true }); } } };
   add('mail', mailAlerts_); add('due', dueAlerts_); add('stock', stockAlerts_); add('rules', () => ruleAlerts_(me));
+  try { const t = me && JSON.parse(props_().getProperty('alertTest:' + me.who) || 'null'); if (t && Date.now() - Date.parse(t.at) < 10 * 60000) out.push(t); } catch (e) {}
   return { ok: true, alerts: out };
 }
 
@@ -785,6 +800,8 @@ function handlePost_(contents) {
   if (me.setup) return out_({ ok: false, error: 'setup' });
   if (b.action === 'read') return out_(readAll_(me));
   if (b.action === 'alerts') return out_(alerts_(b.kinds, me));
+  if (b.action === 'alertPrefs') return out_({ ok: true, kinds: alertPrefs_(me, b.kinds) });
+  if (b.action === 'alertTest') return out_({ ok: true, alert: alertTest_(me) });
   if (b.action === 'photoView') { try { return out_(photoView_(b, me)); } catch (e) { return out_({ ok: false, error: String(e.message || e) }); } }
   if (b.action === 'table') { try { const o = readAll_(me); if (Array.isArray(b.names)) { o.tablesMore = {}; b.names.slice(0, 10).forEach(n => { try { o.tablesMore[n] = filterRows_(tableRead_(ruleOf_(n), me), b); } catch (e) { o.tablesMore[n] = { error: String(e.message || e) }; } }); } else o.table = filterRows_(tableRead_(ruleOf_(b.name), me), b); return out_(o); } catch (e) { return out_({ ok: false, error: String(e.message || e) }); } }
   if (b.action === 'orderMails' || b.action === 'orderMailFile') { try { if (!money_(me)) throw new Error('발주서는 단가가 있어 지훈님·아버님만 볼 수 있어요'); return out_(b.action === 'orderMails' ? orderMails_() : orderMailFile_(b)); } catch (e) { return out_({ ok: false, error: String(e.message || e) }); } }
