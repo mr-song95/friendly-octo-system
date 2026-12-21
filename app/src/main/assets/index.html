@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ismade</title>
-<meta name="ui-version" content="33">
+<meta name="ui-version" content="34">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 /* ===== tokens ===== */
@@ -1309,7 +1309,11 @@ $('matCount2Btn').onclick=()=>{S.countOpen=true;S.cKind='mat';setTab('stock')};
 $('copyMat').onclick=()=>{const T=matTables();const mo=money()&&T.hasP;const st=started();const rowsX=((ST&&ST.mats)||[]).map(r=>{const p=T.pm.get(r[0]);const o={코드:r[0],이름:r[4],수량:st?r[1]:(r[5]==null?'실사 전':r[5]),부족:r[3]||''};if(mo)o.단가=p?p[5]:'';return o});
   if(!rowsX.length){toast('자재 목록이 아직 없어요');return}copyText(table(rowsX,Object.keys(rowsX[0]),'\t'))};
 const WEB=()=>(GS()&&!window.Native)||!!window.__SHELL;
-function alertKinds(){try{const v=JSON.parse(ls.get('field.alerts','null'));if(Array.isArray(v))return v}catch{}if(WEB())return money()?['mail','due','rules']:['due'];return ME&&ME.who==='지훈'?['mail','due','rules']:[]}
+const ALERT_FULL=()=>!!ME&&(ME.who==='지훈'||ME.who==='아버님');
+function alertKinds(){try{let v=JSON.parse(ls.get('field.alerts','null'));if(Array.isArray(v)){
+    if(ALERT_FULL()&&!v.includes('rules')&&ls.get('field.alertsV','')!=='2'){v=v.concat('rules');ls.set('field.alerts',JSON.stringify(v))} // 한 번만: 지훈님·아버님은 온라인 출고 새 기록 알림 켜기
+    if(ME)ls.set('field.alertsV','2');return v}}catch{}
+  if(WEB())return money()?['mail','due','rules']:['due'];return ALERT_FULL()?['mail','due','rules']:[]}
 /* 아이폰·PC(웹): 잠금화면 알림 대신, 열 때와 열어 둔 동안 15분마다 화면 맨 위에 알림 */
 let webAlBusy=false,webAlShown=[];
 async function webAlerts(){if(!WEB()||!PIN||!ME||webAlBusy)return;const k=(money()?alertKinds():alertKinds().filter(x=>x!=='mail'));if(!k.length){$('webAl').hidden=true;return}
