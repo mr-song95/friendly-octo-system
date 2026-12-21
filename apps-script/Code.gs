@@ -1,4 +1,4 @@
-// 아이에스메이드 현장 입력 앱 저장용 스크립트 (3판)
+// 아이에스메이드 현장 입력 앱 저장용 스크립트 (5판)
 // - 3판: 재고 실사 한꺼번에 입력('실사' 탭에 모아 두기) + 실사 마감(기초재고·시작일, 다시 셀 때는 조정 줄)
 // - 3판: '규칙' 탭으로 여는 범용 읽기·쓰기. 앞으로 새 표 보기·새 입력은 '규칙' 탭에 한 줄 넣고 화면만 바꾸면 되고,
 //        이 스크립트는 다시 배포하지 않아도 된다. 쓰기는 덧붙이기만(장부 규칙: 지우지 않기), 수식(=)은 못 넣는다.
@@ -143,7 +143,7 @@ function readAll_(me) {
     try { o.count = countView_(); } catch (e) { o.countError = String(e); }
     o.tables = tables_(me);
     try { o.uiv = uiVer_(); } catch (e) {}
-    o.server = 4;
+    o.server = 5;
   }
   return o;
 }
@@ -222,6 +222,7 @@ function mirror_(e, sign) {
 // 책: ledger(아이에스메이드 현장 장부) 또는 app(is 현장 입력 장부). 방식: append(밑에 덧붙이기) / upsert(키가 같으면 바꾸기, app 책만)
 // 열: 'A:M'처럼. 입력자·시각·id 열: 서버가 채우는 칸(글자 하나, 비우면 안 씀). 키 열: upsert 때 같은 줄을 찾는 칸('A,C').
 // 수식 복사 열: 덧붙인 줄에 바로 윗줄 수식을 복사할 칸('H:K'). 자동: Y면 앱이 읽을 때마다 같이 보냄.
+// 자동 칸이 '알림'(또는 A)이면 앱이 읽을 때 같이 보내고, 새 줄이 들어오면 읽을 권한 있는 사람에게 폰 알림(5판).
 // 방식 file: 탭 칸에 드라이브 폴더 ID. 읽기 권한이면 폴더 파일 목록·보기, 쓰기 권한이면 사진·PDF 올리기(4판).
 const RULE_HEAD = ['이름', '책', '탭', '읽기', '쓰기', '방식', '열', '입력자 열', '시각 열', 'id 열', '키 열', '수식 복사 열', '자동', '메모'];
 function rules_() {
@@ -238,7 +239,7 @@ function rules_() {
     read: String(r[3] || 'none').trim(), write: String(r[4] || 'none').trim(), mode: ({ upsert: 'upsert', file: 'file' })[String(r[5] || 'append').trim()] || 'append',
     cols: String(r[6] || '').trim().toUpperCase(), byCol: String(r[7] || '').trim().toUpperCase(), atCol: String(r[8] || '').trim().toUpperCase(),
     idCol: String(r[9] || '').trim().toUpperCase(), keyCols: String(r[10] || '').trim().toUpperCase(), fCols: String(r[11] || '').trim().toUpperCase(),
-    auto: /^(y|yes|예|o)$/i.test(String(r[12] || '').trim()) }));
+    auto: /^(y|yes|예|o|a|알림)$/i.test(String(r[12] || '').trim()), alert: /^(a|알림)$/i.test(String(r[12] || '').trim()) }));
 }
 const colN_ = c => { let n = 0; String(c).replace(/[^A-Z]/g, '').split('').forEach(ch => n = n * 26 + ch.charCodeAt(0) - 64); return n; };
 const lvl_ = me => !me ? 0 : me.role === 'admin' ? 3 : me.role === 'full' ? 2 : 1;
@@ -519,12 +520,33 @@ function stockAlerts_() {
   if (short.length) out.push({ id: 'stock:mat:' + today, kind: 'stock', title: '자재 부족 ' + short.length + '가지', body: short.slice(0, 5).map(r => (r[4] || r[0]) + ' ' + r[3]).join(', ') });
   return out;
 }
+// 규칙 알림(5판): 자동='알림'인 표에 최근 2일 안에 들어온 줄을 한 번에 묶어 알림(같이 보낸 묶음은 한 알림).
+function ruleAlerts_(me) {
+  const out = []; const since = Date.now() - 2 * 86400000;
+  rules_().filter(r => r.alert && r.mode !== 'file' && may_(r.read, me)).forEach(r => {
+    const t = tableRead_(r, me); const [c0] = span_(r);
+    const iAt = r.atCol ? colN_(r.atCol) - c0 : -1, iId = r.idCol ? colN_(r.idCol) - c0 : -1, iBy = r.byCol ? colN_(r.byCol) - c0 : -1;
+    const groups = new Map();
+    t.rows.slice(-300).forEach((row, k) => {
+      const at = iAt >= 0 ? Date.parse(String(row[iAt] || '')) : NaN;
+      if (!(at >= since)) return;
+      const m = iId >= 0 ? /id:([\w-]+)#/.exec(String(row[iId] || '')) : null;
+      const key = m ? m[1] : String(at);
+      const g = groups.get(key) || { rows: [], by: iBy >= 0 ? String(row[iBy] || '') : '', at: at }; g.rows.push(row); groups.set(key, g);
+    });
+    groups.forEach((g, key) => {
+      const show = row => row.filter((x, j) => j !== iAt && j !== iId && j !== iBy && x !== '' && x !== null).slice(0, 4).join(' ');
+      out.push({ id: 'rule:' + r.name + ':' + key, kind: 'rules', title: r.name + (g.by ? ' · ' + g.by : ''), body: show(g.rows[0]) + (g.rows.length > 1 ? ' 외 ' + (g.rows.length - 1) + '줄' : ''), at: new Date(g.at).toISOString() });
+    });
+  });
+  return out;
+}
 function alerts_(kinds, me) {
   let k = String(kinds || 'mail,due,stock').split(',');
   if (!money_(me)) k = k.filter(x => x !== 'mail'); // 발주 메일 알림은 지훈님·아버님만
   let out = [];
   const add = (name, fn) => { if (k.indexOf(name) >= 0) { try { out = out.concat(fn()); } catch (e) { out.push({ id: 'err:' + name, kind: 'err', title: '알림 확인 오류', body: String(e), silent: true }); } } };
-  add('mail', mailAlerts_); add('due', dueAlerts_); add('stock', stockAlerts_);
+  add('mail', mailAlerts_); add('due', dueAlerts_); add('stock', stockAlerts_); add('rules', () => ruleAlerts_(me));
   return { ok: true, alerts: out };
 }
 
@@ -541,7 +563,8 @@ function savePhoto_(b) {
 }
 
 // 파일 보기(4판): 규칙으로 읽을 수 있는 표에 그 파일 ID가 적혀 있거나, 방식 file 규칙의 폴더에 든 파일만. 권한은 규칙의 읽기를 따른다.
-const FILE_MIME = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'application/pdf'];
+const FILE_MIME = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'application/pdf', 'text/csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel'];
+const FILE_EXT = { 'application/pdf': '.pdf', 'image/png': '.png', 'image/webp': '.webp', 'text/csv': '.csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx', 'application/vnd.ms-excel': '.xls' };
 function fileBlob_(fileId) {
   const blob = DriveApp.getFileById(fileId).getBlob();
   const bytes = blob.getBytes();
@@ -567,8 +590,8 @@ function fileAdd_(b, me) {
   const id = String(b.id || '').replace(/[^\w-]/g, '').slice(0, 40);
   if (!id) throw new Error('id가 없어요');
   const mime = String(b.mime || 'image/jpeg');
-  if (FILE_MIME.indexOf(mime) < 0) throw new Error('사진이나 PDF만 올릴 수 있어요');
-  const ext = mime === 'application/pdf' ? '.pdf' : mime === 'image/png' ? '.png' : '.jpg';
+  if (FILE_MIME.indexOf(mime) < 0) throw new Error('사진·PDF·엑셀만 올릴 수 있어요');
+  const ext = FILE_EXT[mime] || '.jpg';
   const fname = '앱_' + id + '_' + String(b.fname || me.who).replace(/[\\/:*?"<>|]/g, '').slice(0, 60) + ext;
   const folder = DriveApp.getFolderById(r.tab);
   const same = folder.getFilesByName(fname);

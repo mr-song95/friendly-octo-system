@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ismade</title>
-<meta name="ui-version" content="28">
+<meta name="ui-version" content="29">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 /* ===== tokens ===== */
@@ -518,6 +518,23 @@ details.adv summary{cursor:pointer;min-height:48px;display:flex;align-items:cent
     <div class="exp"><button class="ghost" id="matCount2Btn">실사 입력</button><button class="ghost" id="copyMat">자재표 복사</button></div>
   </section>
 
+  <section id="v-onl" hidden>
+    <div class="pagehead"><h2>온라인 출고 <small id="onlSub" style="font-size:14px;color:var(--sub);font-weight:700"></small></h2></div>
+    <div class="kpis" id="onlKpis"></div>
+    <div class="card" id="onlForm">
+      <div class="cmhead"><b>출고 현황 올리기</b><small>홈앤써(신영) 온라인 · 인더홈</small></div>
+      <div class="row"><p class="lab">날짜</p><input type="date" id="onlDate"></div>
+      <div class="seg" id="onlSeller" style="margin:8px 0"><button data-s="홈앤써(신영)">홈앤써(신영)</button><button data-s="인더홈">인더홈</button></div>
+      <textarea id="onlText" rows="5" style="width:100%" placeholder="한 줄에 하나씩: 품목 수량&#10;예) BE-B 12&#10;    건조남 특대 5&#10;엑셀에서 품목·수량 칸을 복사해 붙여 넣어도 돼요"></textarea>
+      <div id="onlPrev" class="note"></div>
+      <div class="exp"><button class="primary" id="onlSend" style="flex:1;min-height:48px;border-radius:12px;border:0;background:var(--acc);color:var(--on-acc);font-weight:800;font-size:16px">올리기</button><button class="ghost" id="onlFileBtn">사진·엑셀 파일 올리기</button></div>
+      <input type="file" id="onlFile" accept="image/*,.pdf,.xlsx,.xls,.csv" hidden>
+    </div>
+    <div class="card" id="onlList"></div>
+    <div class="card" id="onlFiles" hidden></div>
+    <p class="note">올리면 알림을 켠 사람 폰에 알림이 가요(설정 → 알림 → '새 기록 알림'). 수량만 다루고 돈은 없어요.</p>
+  </section>
+
   <section id="v-sum" hidden>
     <div class="pagehead"><h2>정산</h2></div>
     <div class="arsum"><span style="font-weight:800;font-size:17px">받을 돈</span><b id="arTotal">-</b></div>
@@ -561,6 +578,7 @@ details.adv summary{cursor:pointer;min-height:48px;display:flex;align-items:cent
       <label class="alrow"><span>새 발주 메일<small>거래처 발주 메일이 오면 바로 (10~15분 안에)</small></span><input type="checkbox" data-alert="mail"></label>
       <label class="alrow"><span>납기 알림<small>납기 전날·당일 아침, 납기 지남, 납기일 확인 필요</small></span><input type="checkbox" data-alert="due"></label>
       <label class="alrow"><span>생산·자재 부족<small>하루 한 번 아침에</small></span><input type="checkbox" data-alert="stock"></label>
+      <label class="alrow"><span>새 기록 알림<small>온라인 출고 현황 등이 올라오면 (15분 안에)</small></span><input type="checkbox" data-alert="rules"></label>
       <p class="hint" id="alertHint">이 폰에서 받을 알림이에요. 사람마다 따로 켜고 끌 수 있어요.</p>
     </div>
     <div class="card">
@@ -582,6 +600,7 @@ details.adv summary{cursor:pointer;min-height:48px;display:flex;align-items:cent
 <button role="tab" id="t-list" aria-selected="false"><span class="pi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="3.5" width="15" height="17" rx="2"/><path d="M8.5 8.5h7M8.5 12h7M8.5 15.5h4"/></svg></span><span>장부</span></button>
 <button role="tab" id="t-stock" aria-selected="false"><span class="pi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8 12 4l8.5 4v8.5L12 20.5 3.5 16.5z"/><path d="M3.5 8 12 12l8.5-4M12 12v8.5"/></svg></span><span>재고</span><i id="stockBadge" hidden></i></button>
 <button role="tab" id="t-mat" aria-selected="false"><span class="pi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="13" width="7" height="7" rx="1"/><rect x="13.5" y="13" width="7" height="7" rx="1"/><rect x="8.5" y="4" width="7" height="7" rx="1"/></svg></span><span>자재</span><i id="matBadge" hidden></i></button>
+<button role="tab" id="t-onl" aria-selected="false"><span class="pi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.6"/><circle cx="17" cy="17.5" r="1.6"/></svg></span><span>온라인</span><i id="onlBadge" hidden></i></button>
 <button role="tab" id="t-sum" aria-selected="false"><span class="pi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg></span><span>정산</span></button>
 <button role="tab" id="t-set" aria-selected="false"><span class="pi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></span><span>설정</span></button>
 </div></nav>
@@ -776,16 +795,59 @@ $('cmQ').addEventListener('input',()=>{S.cmQ=$('cmQ').value;renderCanMake()});
 $('cmList').addEventListener('click',ev=>{const r=ev.target.closest('[data-cm]');if(!r)return;S.cmOpen=S.cmOpen===r.dataset.cm?'':r.dataset.cm;renderCanMake()});
 $('cmList').addEventListener('keydown',ev=>{if(ev.key!=='Enter'&&ev.key!==' ')return;const r=ev.target.closest('[data-cm]');if(!r)return;ev.preventDefault();S.cmOpen=S.cmOpen===r.dataset.cm?'':r.dataset.cm;renderCanMake()});
 $('cmMore').onclick=()=>{S.cmAll=!S.cmAll;renderCanMake()};
+/* 온라인 출고 (박총무님이 홈앤써(신영) 온라인·인더홈 출고 현황을 올림) — 규칙 '온라인 출고'(표), '온라인 출고 파일'(폴더) */
+const ONL={rows:null,files:null,at:0,busy:false,err:''};
+function onlTables(){const t=server.tables||{};if(t['온라인 출고']&&t['온라인 출고'].rows)ONL.rows=t['온라인 출고'].rows}
+function onlLoad(force){if(ONL.busy||(!force&&Date.now()-ONL.at<60000))return;ONL.busy=true;
+  api.call('POST',{action:'table',names:['온라인 출고','온라인 출고 파일']}).then(j=>{const m=j.tablesMore||{};if(m['온라인 출고']&&m['온라인 출고'].rows)ONL.rows=m['온라인 출고'].rows;if(m['온라인 출고 파일']&&m['온라인 출고 파일'].rows)ONL.files=m['온라인 출고 파일'].rows;ONL.err=(m['온라인 출고']&&m['온라인 출고'].error)||'';ONL.at=Date.now()})
+  .catch(e=>{ONL.err=String(e&&e.message||e)}).finally(()=>{ONL.busy=false;try{if(S.tab==='onl')renderOnl()}catch{}})}
+function onlMatch(name){const t=String(name||'').trim();if(!t)return null;const up=t.toUpperCase();let i=M.items.find(x=>x[0].toUpperCase()===up);if(i)return i;
+  const toks=t.toLowerCase().split(/\s+/);const c=M.items.filter(live).filter(x=>{const h=(x[0]+' '+x[1]).toLowerCase();return toks.every(k=>h.includes(k))});return c.length===1?c[0]:null}
+function onlParse(txt){return String(txt||'').split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>{const parts=l.split(/\t|,|\s{2,}/).map(x=>x.trim()).filter(Boolean);let q=null,name=l;
+    const m=/^(.*?)[\s\t,]+([0-9][0-9,]*)\s*(개|ea|EA)?$/.exec(l);if(m){name=m[1].trim();q=Number(m[2].replace(/,/g,''))}else if(parts.length>1&&/^\d+$/.test(parts[parts.length-1])){q=Number(parts.pop());name=parts.join(' ')}
+    const it=onlMatch(name);return{raw:name,q,code:it?it[0]:'',nm:it?shortName(it[1]):''}})}
+function renderOnlPrev(){const L=onlParse($('onlText').value);if(!L.length){$('onlPrev').innerHTML='';return}
+  $('onlPrev').innerHTML=L.map(r=>`<div>${r.code?`<b>${esc(r.code)}</b> ${esc(r.nm)}`:`<span style="color:var(--amber)">코드 못 찾음</span> ${esc(r.raw)}`} · ${r.q==null?'<span style="color:var(--red)">수량 없음</span>':fmt(r.q)+'개'}</div>`).join('')}
+function renderOnl(){onlTables();try{localStorage.setItem('field.onlSeen',String(Date.now()))}catch{};if(!ONL.rows&&!ONL.busy)onlLoad(true);
+  if(!$('onlDate').value)$('onlDate').value=today();const sel=S.onlSeller||'홈앤써(신영)';$$('#onlSeller button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===sel));
+  const rows=(ONL.rows||[]).map(r=>({d:String(r[0]||'').slice(0,10),s:String(r[1]||''),c:String(r[2]||''),raw:String(r[3]||''),q:Number(r[4])||0,memo:String(r[5]||''),by:String(r[6]||''),at:String(r[7]||'')})).filter(r=>r.d);
+  const t=today();const sum=s=>rows.filter(r=>r.d===t&&r.s===s).reduce((a,r)=>a+r.q,0);
+  const last=rows.slice().sort((a,b)=>b.at.localeCompare(a.at))[0];
+  $('onlSub').textContent=last?`마지막 ${last.by||''} ${last.at?new Date(last.at).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'}):''}`:'';
+  $('onlKpis').innerHTML=`<div><b>${fmt(sum('홈앤써(신영)'))}</b><span>오늘 홈앤써(신영)</span></div><div><b>${fmt(sum('인더홈'))}</b><span>오늘 인더홈</span></div><div><b>${fmt(rows.filter(r=>r.d===t).length)}</b><span>오늘 올린 줄</span></div>`;
+  if(!ONL.rows){$('onlList').innerHTML=`<div class="empty">${ONL.busy?'불러오는 중…':/규칙 없음/.test(ONL.err)?'장부 연결을 준비 중이에요':ONL.err?'인터넷이 되면 보여요':'불러오는 중…'}</div>`}
+  else{const g={};rows.forEach(r=>(g[r.d]=g[r.d]||[]).push(r));const days=Object.keys(g).sort().reverse().slice(0,14);
+    $('onlList').innerHTML=days.length?days.map(d=>{const L=g[d];const by=s=>L.filter(r=>r.s===s).reduce((a,r)=>a+r.q,0);
+      const items={};L.forEach(r=>{const k=r.s+'|'+(r.c||r.raw);items[k]=items[k]||{s:r.s,c:r.c,raw:r.raw,q:0};items[k].q+=r.q});
+      return `<div class="dhead">${esc(d)}<span>홈앤써 ${fmt(by('홈앤써(신영)'))} · 인더홈 ${fmt(by('인더홈'))}</span></div><div class="list">${Object.values(items).sort((a,b)=>a.s.localeCompare(b.s)||b.q-a.q).map(x=>{const it=x.c?item(x.c):null;return `<div class="st"><div><div class="c">${esc(x.c||x.raw)}</div><div class="n">${esc(x.s)}${it?' · '+esc(shortName(it[1])):x.c?'':' · 코드 못 찾음'}</div></div><span></span><div class="v">${fmt(x.q)}<small>개</small></div></div>`}).join('')}</div>`}).join(''):'<div class="empty">아직 올린 출고 현황이 없어요</div>'}
+  const F=(ONL.files||[]).slice(0,10);$('onlFiles').hidden=!F.length;
+  $('onlFiles').innerHTML=F.length?'<div class="cmhead"><b>올린 파일</b><small>최근 10개</small></div>'+F.map(f=>{const img=/^image\//.test(f[2]);return `<div class="st"><div><div class="c">${esc(f[1])}</div><div class="n">${esc(String(f[4]||'').slice(0,10))}</div></div><span></span>${img?`<button class="ghost" data-pvf="${esc(f[0])}">보기</button>`:'<small class="n">PC 드라이브 \'is 온라인 출고\'</small>'}</div>`}).join(''):'';
+  renderOnlPrev()}
+$('onlSeller').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;S.onlSeller=b.dataset.s;renderOnl()});
+$('onlText').addEventListener('input',renderOnlPrev);
+$('onlSend').onclick=async()=>{const L=onlParse($('onlText').value).filter(r=>r.q!=null&&r.q>0);if(!L.length){toast('품목과 수량을 한 줄에 하나씩 넣어 주세요');return}
+  const d=$('onlDate').value||today(),sel=S.onlSeller||'홈앤써(신영)';
+  const op={action:'tableAdd',name:'온라인 출고',id:newId(),rows:L.map(r=>[d,sel,r.code,r.raw,r.q,'','','',''])};
+  $('onlText').value='';renderOnlPrev();await enqueue(op);toast(pending.includes(op)?`${L.length}줄을 폰에 저장해 뒀어요. 인터넷 되면 올려요`:`${sel} ${L.length}줄을 올렸어요`);onlLoad(true)};
+$('onlFileBtn').onclick=()=>{if(!canSave()){toast('앱이나 저장 주소에서 열어야 올릴 수 있어요');return}$('onlFile').value='';$('onlFile').click()};
+$('onlFile').addEventListener('change',async()=>{const f=$('onlFile').files[0];if(!f)return;if(f.size>8*1024*1024){toast('8MB보다 큰 파일은 못 올려요');return}
+  let data,mime=f.type||'';const ext=(f.name.split('.').pop()||'').toLowerCase();
+  if(!mime)mime={pdf:'application/pdf',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',xls:'application/vnd.ms-excel',csv:'text/csv'}[ext]||'';
+  try{if(/^image\//.test(mime)){data=await shrink(f);mime='image/jpeg'}else data=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(f)})}catch{toast('파일을 읽지 못했어요');return}
+  toast('파일 올리는 중…');
+  try{await api.call('POST',{action:'fileAdd',name:'온라인 출고 파일',id:newId(),data,mime,fname:($('onlDate').value||today())+'_'+(S.onlSeller||'홈앤써')+'_'+f.name.replace(/\.[^.]+$/,'')});toast('파일을 올렸어요');onlLoad(true)}
+  catch(e){const m=String(e&&e.message||e);toast(/unknown action/.test(m)?'장부 저장 스크립트를 새 판으로 바꾸면 올릴 수 있어요':/사진·PDF|사진이나/.test(m)?'사진·PDF·엑셀만 올릴 수 있어요':'파일을 못 올렸어요: '+m)}});
+$('onlFiles').addEventListener('click',ev=>{const b=ev.target.closest('[data-pvf]');if(!b)return;pvOpen(['f:'+b.dataset.pvf],0)});
 const PV={ids:[],i:0,cache:new Map()};
 function pvOpen(ids,i){PV.ids=ids;PV.i=i||0;$('pv').hidden=false;pvShow()}
 function pvClose(){$('pv').hidden=true;$('pvBody').innerHTML=''}
-async function pvShow(){const id=PV.ids[PV.i];const e=rows.find(x=>x.id===id)||{};const n=PV.ids.length;
+async function pvShow(){const id=PV.ids[PV.i];const isF=/^f:/.test(id);const fr=isF?((ONL.files||[]).find(f=>'f:'+f[0]===id)||[]):null;const e=isF?{name:fr[1]||'파일',date:String(fr[4]||'').slice(0,10)}:(rows.find(x=>x.id===id)||{});const n=PV.ids.length;
   $('pvT').innerHTML=`${esc(e.name||'사진')}${n>1?` (${PV.i+1}/${n})`:''}<small>${esc([e.date,e.by].filter(Boolean).join(' · '))}</small>`;
   $('pvPrev').hidden=$('pvNext').hidden=n<2;$('pvPrev').disabled=PV.i<=0;$('pvNext').disabled=PV.i>=n-1;
   const body=$('pvBody');const c=PV.cache.get(id);
   if(c){body.innerHTML=`<img id="pvImg" alt="${esc(e.name||'사진')}" src="${c}">`;return}
   body.innerHTML='<p>사진 불러오는 중…</p>';
-  try{const j=await api.call('POST',{action:'photoView',id});if(PV.ids[PV.i]!==id)return;const src='data:'+(j.mime||'image/jpeg')+';base64,'+j.data;
+  try{const j=await api.call('POST',isF?{action:'fileView',name:'온라인 출고 파일',fileId:id.slice(2)}:{action:'photoView',id});if(PV.ids[PV.i]!==id)return;const src='data:'+(j.mime||'image/jpeg')+';base64,'+j.data;
     PV.cache.set(id,src);if(PV.cache.size>8)PV.cache.delete(PV.cache.keys().next().value);if(!$('pv').hidden)pvShow()}
   catch(err){if(PV.ids[PV.i]!==id)return;const m=String(err&&err.message||err);
     const old=/unknown action/.test(m);const net=m==='timeout'||m==='net'||/^(java|Unable|Failed|connect)/i.test(m);
@@ -897,14 +959,14 @@ function renderSettle(){renderAR();const L=scoped();const sum=a=>a.reduce((s,e)=
 
 /* ---------- shell ---------- */
 function renderAll(){
-  const mo=money();$('t-sum').hidden=!mo;if(S.tab==='sum'&&!mo){S.tab='in';['in','list','stock','mat','sum','set'].forEach(k=>{$('t-'+k).setAttribute('aria-selected',k==='in');$('v-'+k).hidden=k!=='in'});$('savebar').hidden=false}
+  const mo=money();$('t-sum').hidden=!mo;if(S.tab==='sum'&&!mo){S.tab='in';['in','list','stock','mat','onl','sum','set'].forEach(k=>{$('t-'+k).setAttribute('aria-selected',k==='in');$('v-'+k).hidden=k!=='in'});$('savebar').hidden=false}
   const names=new Set(['아버님','박부장','지훈']);PEOPLE.forEach(p=>names.add(p.who));rows.forEach(e=>e.by&&names.add(e.by));BYS=[...names];
   $('meName').textContent=ME?ME.who:'-';$('meRole').textContent=ME?(mo?'돈 관련까지 모두 볼 수 있어요.':'입력·장부·재고 수량만 볼 수 있어요. 단가·정산은 안 보여요.'):'';
   renderPeople();
   renderForm();renderToday();renderDays();
-  if(S.tab==='list')renderList();if(S.tab==='stock'||ST)renderStock();if(S.tab==='mat'||ST)renderMat();if(S.tab==='sum'&&mo)renderSettle();
+  if(S.tab==='list')renderList();if(S.tab==='stock'||ST)renderStock();if(S.tab==='mat'||ST)renderMat();if(S.tab==='sum'&&mo)renderSettle();if(S.tab==='onl')renderOnl();
   $('verNote').textContent='화면 '+(document.querySelector('meta[name=ui-version]')||{}).content+'판'+(GS()?' · PC 화면':'')}
-function setTab(t){S.tab=t;['in','list','stock','mat','sum','set'].forEach(k=>{$('t-'+k).setAttribute('aria-selected',k===t);$('v-'+k).hidden=k!==t});
+function setTab(t){S.tab=t;if(t==='onl')onlLoad();['in','list','stock','mat','onl','sum','set'].forEach(k=>{$('t-'+k).setAttribute('aria-selected',k===t);$('v-'+k).hidden=k!==t});
   $('savebar').hidden=t!=='in';renderAll();window.scrollTo(0,0)}
 function banner(msg){$('banner').hidden=!msg;$('banner').textContent=msg||''}
 let toastT;function toast(msg,undo){$('toastMsg').textContent=msg;$('undo').hidden=!undo;$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').hidden=true,undo?7000:3500)}
@@ -1091,7 +1153,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b
     t.push({품목코드:'공급가',금액:c.sub},{품목코드:'부가세',금액:c.vat},{품목코드:'합계',금액:c.sub+c.vat});
     copyText(c.k+' '+(S.day||monthLab(S.month))+'\n'+table(t,['품목코드','품목명','수량','박스','단가','금액'],'\t'));return}
 });
-['in','list','stock','mat','sum','set'].forEach(k=>$('t-'+k).onclick=()=>setTab(k));
+['in','list','stock','mat','onl','sum','set'].forEach(k=>$('t-'+k).onclick=()=>setTab(k));
 $('minus').onclick=()=>{S.qty=String(Math.max(0,(Number(S.qty)||0)-1));$('qty').value=S.qty;renderSum()};
 $('plus').onclick=()=>{S.qty=String((Number(S.qty)||0)+1);$('qty').value=S.qty;renderSum()};
 ['qty','boxes','memo','date','receiver'].forEach(k=>$(k).addEventListener('input',()=>{S[k]=$(k).value;if(k==='date'&&!S.date)S.date=today();renderSum()}));
@@ -1193,7 +1255,7 @@ $('matCount2Btn').onclick=()=>{S.countOpen=true;S.cKind='mat';setTab('stock')};
 $('copyMat').onclick=()=>{const T=matTables();const mo=money()&&T.hasP;const st=started();const rowsX=((ST&&ST.mats)||[]).map(r=>{const p=T.pm.get(r[0]);const o={코드:r[0],이름:r[4],수량:st?r[1]:(r[5]==null?'실사 전':r[5]),부족:r[3]||''};if(mo)o.단가=p?p[5]:'';return o});
   if(!rowsX.length){toast('자재 목록이 아직 없어요');return}copyText(table(rowsX,Object.keys(rowsX[0]),'\t'))};
 const WEB=()=>(GS()&&!window.Native)||!!window.__SHELL;
-function alertKinds(){try{const v=JSON.parse(ls.get('field.alerts','null'));if(Array.isArray(v))return v}catch{}if(WEB())return money()?['mail','due']:['due'];return ME&&ME.who==='지훈'?['mail','due']:[]}
+function alertKinds(){try{const v=JSON.parse(ls.get('field.alerts','null'));if(Array.isArray(v))return v}catch{}if(WEB())return money()?['mail','due','rules']:['due'];return ME&&ME.who==='지훈'?['mail','due','rules']:[]}
 /* 아이폰·PC(웹): 잠금화면 알림 대신, 열 때와 열어 둔 동안 15분마다 화면 맨 위에 알림 */
 let webAlBusy=false,webAlShown=[];
 async function webAlerts(){if(!WEB()||!PIN||!ME||webAlBusy)return;const k=(money()?alertKinds():alertKinds().filter(x=>x!=='mail'));if(!k.length){$('webAl').hidden=true;return}
