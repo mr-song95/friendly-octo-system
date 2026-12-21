@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ismade</title>
-<meta name="ui-version" content="24">
+<meta name="ui-version" content="25">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 /* ===== tokens ===== */
@@ -618,6 +618,8 @@ let entries=[],rows=[],lastSaved=null,delArm=null,readOnly=false;
 const item=c=>M.items.find(i=>i[0]===c);
 const live=i=>!!i&&String(i[5]||'')!=='안 씀';
 const mat=c=>M.mats.find(m=>m[0]===c);
+/* 자재 이름이 '(안 씀)'으로 시작하면 목록·실사·입력에서 숨김 (재고가 남아 있으면 자재 탭엔 보여 줌) */
+const OFFM=n=>/^\s*\(안 씀\)/.test(String(n||''));
 const destName=n=>n===''?'온라인·재고':((M.dests.find(d=>d[0]===String(n))||[])[1]||'');
 const custOf=n=>n===''?'SY':((M.dests.find(d=>d[0]===String(n))||[])[2]||'');
 const supName=c=>((M.sups.find(s=>s[0]===c)||[])[1]||c||'');
@@ -802,7 +804,7 @@ function renderStock(){renderCount();
 function matTables(){const t=server.tables||{};const q=t['자재 현황'],p=t['자재 단가'];
   const qm=new Map(),pm=new Map();(q&&q.rows||[]).forEach(r=>qm.set(String(r[0]),r));(p&&p.rows||[]).forEach(r=>pm.set(String(r[0]),r));return{qm,pm,hasP:!!(p&&p.rows)}}
 function renderMat(){const T=matTables();const mo=money()&&T.hasP;const st=started();
-  const base=(ST&&ST.mats)||[];const known=new Set(base.map(r=>r[0]));
+  const base=((ST&&ST.mats)||[]).filter(r=>!OFFM(r[4])||(Number(r[1])||0)!==0);const known=new Set(((ST&&ST.mats)||[]).map(r=>r[0]));
   const list=base.map(r=>({code:r[0],cur:r[1],safe:r[2],short:r[3],name:r[4],b0:r[5]})).concat(M.mats.filter(m=>!known.has(m[0])).map(m=>({code:m[0],cur:0,safe:0,short:0,name:m[1],b0:null})));
   list.forEach(x=>{const m=mat(x.code)||[];const q=T.qm.get(x.code);const p=T.pm.get(x.code);x.unit=(p&&p[3])||m[2]||'개';x.sup=String((p&&p[4])||m[3]||'');x.order=q?Number(q[4])||0:0;x.price=p&&p[5]!==''&&p[5]!=null?Number(String(p[5]).replace(/,/g,''))||0:null;
     x.val=st?x.cur:(x.b0==null?null:x.b0);if(!x.name)x.name=m[1]||x.code});
@@ -897,7 +899,7 @@ function applyOp(list,op){
   return list}
 function view(){let list=server.entries;
   for(const op of pending)list=applyOp(list,op);
-  rows=list.map(norm);M=server.master||DEFAULT_M;ST=server.stock||null;ORD=server.orders||[];
+  rows=list.map(norm);M=server.master||DEFAULT_M;if(M&&Array.isArray(M.mats)&&M.mats.some(m=>OFFM(m[1])))M={...M,mats:M.mats.filter(m=>!OFFM(m[1]))};ST=server.stock||null;ORD=server.orders||[];
   AR=server.ar?{rows:server.ar.rows.map(r=>r.slice()),pays:server.ar.pays.slice()}:null;
   if(AR)for(const op of pending){if(op.action==='pay'){AR.pays.unshift([op.date,op.cust,op.amount,'앱 입금 확인 · 보내는 중 · id:'+op.id]);const r=AR.rows.find(x=>x[0]===op.cust);if(r&&arStarted()){r[4]+=op.amount;r[5]-=op.amount}}
     if(op.action==='unpay'){const p=AR.pays.find(x=>String(x[3]).includes('id:'+op.id));if(p){AR.pays.unshift([today(),p[1],-p[2],'앱 입금 취소 · 보내는 중 · id:'+op.id]);const r=AR.rows.find(x=>x[0]===p[1]);if(r&&arStarted()){r[4]-=p[2];r[5]+=p[2]}}}}subMonth();netNote();renderAll()}
