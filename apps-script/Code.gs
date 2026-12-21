@@ -1,4 +1,4 @@
-// 아이에스메이드 현장 입력 앱 저장용 스크립트 (5판)
+// 아이에스메이드 현장 입력 앱 저장용 스크립트 (6판)
 // - 3판: 재고 실사 한꺼번에 입력('실사' 탭에 모아 두기) + 실사 마감(기초재고·시작일, 다시 셀 때는 조정 줄)
 // - 3판: '규칙' 탭으로 여는 범용 읽기·쓰기. 앞으로 새 표 보기·새 입력은 '규칙' 탭에 한 줄 넣고 화면만 바꾸면 되고,
 //        이 스크립트는 다시 배포하지 않아도 된다. 쓰기는 덧붙이기만(장부 규칙: 지우지 않기), 수식(=)은 못 넣는다.
@@ -143,7 +143,7 @@ function readAll_(me) {
     try { o.count = countView_(); } catch (e) { o.countError = String(e); }
     o.tables = tables_(me);
     try { o.uiv = uiVer_(); } catch (e) {}
-    o.server = 5;
+    o.server = 6;
   }
   return o;
 }
@@ -293,7 +293,7 @@ function tableWrite_(b, me) {
   const last = sh.getLastRow();
   if (iId >= 0 && last >= 2) {
     const ids = sh.getRange(2, c0 + iId, last - 1, 1).getValues();
-    if (ids.some(x => String(x[0]).indexOf('id:' + id + '#') >= 0)) return; // 이미 넣은 묶음 (두 번 보내도 한 번만)
+    if (ids.some(x => String(x[0]).indexOf('id:' + id + '#') >= 0)) return 'dup'; // 이미 넣은 묶음 (두 번 보내도 한 번만)
   }
   if (r.mode === 'upsert') {
     const keys = r.keyCols.split(',').map(c => rel(c.trim())).filter(i => i >= 0 && i < w);
@@ -724,7 +724,8 @@ function handlePost_(contents) {
     } else if (b.action === 'countDone') {
       countFinish_(b, me);
     } else if (b.action === 'tableAdd') {
-      tableWrite_(b, me);
+      const tw = tableWrite_(b, me);
+      if (b.quiet) { SpreadsheetApp.flush(); return out_({ ok: true, dup: tw === 'dup', rows: tw === 'dup' ? 0 : (Array.isArray(b.rows) ? b.rows.length : 0) }); } // 6판: 다른 프로그램(모아쓱)이 보낼 때 짧은 답
     } else if (b.action === 'fileAdd') {
       const fr = fileAdd_(b, me); SpreadsheetApp.flush(); const o = readAll_(me); o.file = fr; return out_(o);
     } else if (b.action === 'config') {
