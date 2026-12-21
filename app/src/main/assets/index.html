@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ismade</title>
-<meta name="ui-version" content="36">
+<meta name="ui-version" content="37">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 /* ===== tokens ===== */
@@ -1323,7 +1323,7 @@ function alertKinds(){try{let v=JSON.parse(ls.get('field.alerts','null'));if(Arr
 let webAlBusy=false,webAlShown=[];
 async function webAlerts(){if(!WEB()||!PIN||!ME||webAlBusy)return;const k=(money()?alertKinds():alertKinds().filter(x=>x!=='mail'));if(!k.length){$('webAl').hidden=true;return}
   webAlBusy=true;try{const j=await api.call('POST',{action:'alerts',kinds:k.join(',')});let seen=[];try{seen=JSON.parse(ls.get('field.seenAl','[]'))||[]}catch{}
-    const list=(j.alerts||[]).filter(a=>!a.silent&&!seen.includes(a.id)).slice(0,6);webAlShown=list.map(a=>a.id);
+    const list=(j.alerts||[]).filter(a=>!a.silent&&!seen.includes(a.id));const pr=a=>a.kind==='test'?0:a.kind==='rules'?1:a.kind==='mail'?2:3;list.sort((x,y)=>pr(x)-pr(y));list.splice(6);webAlShown=list.map(a=>a.id);
     $('webAlList').innerHTML=list.map(a=>'<div class="alrow"><span>'+esc(a.title||'')+(a.body?'<small>'+esc(a.body)+'</small>':'')+'</span>'+(a.kind==='mail'&&/^mail:/.test(a.id||'')?'<button class="pvb" data-po="'+esc(String(a.id).slice(5))+'" style="margin-left:8px;min-height:36px;padding:0 12px">발주서 보기</button>':'')+'</div>').join('');
     $('webAl').hidden=!list.length}catch{}finally{webAlBusy=false}}
 $('webAlOk').onclick=()=>{let seen=[];try{seen=JSON.parse(ls.get('field.seenAl','[]'))||[]}catch{}seen=seen.concat(webAlShown).slice(-300);ls.set('field.seenAl',JSON.stringify(seen));$('webAl').hidden=true};
