@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ismade</title>
-<meta name="ui-version" content="18">
+<meta name="ui-version" content="19">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 /* ===== tokens ===== */
@@ -327,6 +327,30 @@ details.adv summary{cursor:pointer;min-height:48px;display:flex;align-items:cent
 
 /* ===== 넓은 화면(PC) ===== 폰 화면은 그대로 */
 .col-a,.col-b{display:contents}
+/* 재고 실사 */
+.cnt-head{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.cnt-head h3{margin:0;font-size:18px;font-weight:800}
+.cnt-head p{margin:4px 0 0;font-size:14px;color:var(--sub)}
+.crow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.crow:last-child{border-bottom:0}
+.crow .c{font-weight:800;font-size:15px}.crow .n{font-size:13px;color:var(--sub)}
+.crow .in{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--sub);white-space:nowrap}
+.crow input{width:84px;min-height:46px;padding:8px 10px;text-align:right;font-size:17px;font-weight:700}
+.crow input.one{width:110px}
+.crow .tot{min-width:3.2em;text-align:right;font-weight:800;font-size:17px;color:var(--ink)}
+.crow.done{background:linear-gradient(90deg,var(--green-soft),transparent 60%)}
+.crow .by{font-size:11px;color:var(--faint)}
+.cbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.cbar input[type=text]{flex:1;min-width:180px}
+.cbar label{display:flex;gap:6px;align-items:center;font-size:14px;font-weight:700;color:var(--sub)}
+.cfin{border:2px solid var(--line2)}
+.notice.warn{background:var(--amber-soft);color:var(--amber)}
+.ghost.danger{border-color:var(--red);color:var(--red);background:var(--red-soft)}
+.ghost:disabled{opacity:.5}
+#countView label.lab{display:block}
+#countView label.lab input{margin-top:6px}
+.cfin .seg{margin:10px 0}
+.mrow .v small{display:block;font-size:11px;color:var(--faint);font-weight:600}
 @media(min-width:1024px){
   :root{--side:224px}
   body{padding-left:var(--side)}
@@ -342,6 +366,8 @@ details.adv summary{cursor:pointer;min-height:48px;display:flex;align-items:cent
   .savebar{left:var(--side);bottom:0}
   .savebar .wrap{max-width:1240px}
   .toast{left:calc(var(--side) + 32px);bottom:110px}
+  #cList,#matStockList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px}
+  #cList .crow:nth-last-child(2):nth-child(odd),#matStockList .st:nth-last-child(2):nth-child(odd){border-bottom:0}
   #v-in:not([hidden]){display:grid;grid-template-columns:minmax(0,1.25fr) minmax(360px,.75fr);gap:28px;align-items:start}
   .col-a,.col-b{display:block;min-width:0}
   .col-b{position:sticky;top:84px}
@@ -430,15 +456,28 @@ details.adv summary{cursor:pointer;min-height:48px;display:flex;align-items:cent
 
   <section id="v-stock" hidden>
     <div class="pagehead"><h2>재고</h2></div>
+    <div class="card" id="countCard"><div class="cnt-head"><div><h3 id="countTitle">재고 실사</h3><p id="countSub"></p></div><button class="primary" id="countOpen" style="min-height:48px;padding:0 18px;border-radius:12px;border:0;background:var(--acc);color:var(--on-acc);font-weight:800;font-size:15px">실사 입력</button></div></div>
+    <div id="countView" hidden>
+      <div class="cnt-head" style="margin:4px 0 10px"><h2 style="margin:0">재고 실사</h2><button class="ghost" id="countClose">닫기</button></div>
+      <div class="notice" id="countNote">출고·생산을 멈추고 셉니다. 넣는 대로 폰에 저장되고, 인터넷이 되면 장부로 모여요. 여러 사람이 나눠 세도 돼요.</div>
+      <div class="two"><label class="lab">실사일<input type="date" id="cDate"></label><div></div></div>
+      <div class="seg" id="cKind" style="margin-top:10px"><button data-k="mat">자재<small id="cKm"></small></button><button data-k="item">제품<small id="cKi"></small></button></div>
+      <div class="cbar"><input type="text" id="cQ" placeholder="코드·이름 찾기" autocomplete="off"><label><input type="checkbox" id="cLeft"> 안 센 것만</label></div>
+      <div class="card" id="cList"></div>
+      <div class="card cfin" id="cFin"></div>
+    </div>
+    <div id="stockMain">
     <div class="notice" id="stockNotice" hidden></div>
     <div class="plan" id="plan"></div>
     <h2>제품 재고</h2>
     <div class="card" id="prodStock"></div>
-    <h2>자재 (생산하면 부품표대로 자동으로 빠져요)</h2>
+    <h2>자재 재고 현황 <small id="matCount" style="font-size:14px;color:var(--sub);font-weight:700"></small></h2>
+    <div class="cbar"><input type="text" id="matQ" placeholder="자재 코드·이름 찾기" autocomplete="off"><label><input type="checkbox" id="matShort"> 부족한 것만</label></div>
     <div class="card" id="matStockList"></div>
-    <button class="ghost more-btn" id="matAll">자재 전체 보기</button>
+    <button class="ghost more-btn" id="matAll" hidden>자재 전체 보기</button>
     <p class="note" id="stockNote"></p>
     <div class="exp"><button class="ghost" id="copyStock">재고표 복사</button></div>
+    </div>
   </section>
 
   <section id="v-sum" hidden>
@@ -659,7 +698,7 @@ function renderList(){
     return `<div class="dhead">${esc(d)}<span>출고 ${fmt(s('out'))} · 생산 ${fmt(s('prod'))} · ${g[d].length}건</span></div><div class="list">${g[d].map(e=>entryRow(e,!readOnly)).join('')}</div>`}).join('')}
 
 /* ---------- stock view (현장 장부 계산) ---------- */
-function renderStock(){
+function renderStock(){renderCount();
   if(!ST){$('stockNotice').hidden=false;$('stockNotice').textContent='현장 장부에 연결되면 재고가 나와요.';$('plan').innerHTML='';$('plan').className='plan';$('prodStock').innerHTML='<div class="empty">-</div>';$('matStockList').innerHTML='<div class="empty">-</div>';$('matAll').hidden=true;return}
   $('stockNotice').hidden=started();
   $('stockNotice').textContent=`현장 장부 계산은 ${ST.start}부터 시작돼요. 그 전 입력은 장부에 쌓이기만 하고 재고에는 안 들어가요. 실사한 기초재고를 넣으면 시작돼요.`;
@@ -669,11 +708,14 @@ function renderStock(){
   $('plan').innerHTML=lines.length?`<h3>생산 필요 ${need.length}종</h3>`+lines.map(([ln,v])=>`<p><b>${esc(ln)}</b> ${fmt(v.q)}개 · 약 ${v.d<0.5?'반나절':(Math.round(v.d*2)/2)+'일'} · ${esc(v.items.join(', '))}</p>`).join(''):`<h3>지금 생산이 급한 품목은 없어요</h3><p>주문 품목은 다시 조립 기준 아래로 내려가면, 온라인·재고 품목은 바닥나면 50개씩 여기에 모여요.</p>`;
   $('plan').className='plan '+(lines.length?'alert':'calm');
   const pr=ST.items.filter(r=>live(item(r[0]))||!item(r[0])||r[1]!==0).sort((a,b)=>(b[3]>0)-(a[3]>0)||a[1]-b[1]);
-  $('prodStock').innerHTML=pr.length?pr.map(r=>{const i=item(r[0]);return `<div class="st"><div><div class="c">${esc(r[0])}</div><div class="n">${esc(i?shortName(i[1]):'')}</div></div>${r[1]<0?'<span class="pill neg">확인 필요</span>':r[3]>0?'<span class="pill low">생산 필요</span>':'<span class="pill ok">충분</span>'}<div class="v">${fmt(r[1])}</div></div>`}).join(''):'<div class="empty">없음</div>';
-  let ms=ST.mats.slice().sort((a,b)=>b[3]-a[3]||a[0].localeCompare(b[0]));const short=ms.filter(r=>r[3]>0||r[1]!==0);
-  const show=S.matAll?ms:short;$('matAll').hidden=S.matAll||ms.length===show.length;$('matAll').textContent=`자재 전체 보기 (${ms.length}가지)`;
-  $('matStockList').innerHTML=show.length?show.map(r=>{const m=mat(r[0]);return `<div class="st"><div><div class="c">${esc(r[4]||(m&&m[1])||r[0])}</div><div class="n">${esc(r[0])}${r[2]?' · 안전재고 '+fmt(r[2]):''}</div></div>${r[3]>0?`<span class="pill low">부족 ${fmt(r[3])}</span>`:'<span class="pill ok">있음</span>'}<div class="v">${fmt(r[1])}</div></div>`}).join(''):'<div class="empty">아직 재고가 잡힌 자재가 없어요</div>';
-  $('stockNote').textContent='숫자는 현장 장부의 재고현황·자재현황 탭에서 가져와요. 생산을 넣으면 부품표(BOM)대로 자재가 빠지고, 자재 확인을 넣으면 그 수량으로 맞춰요.';
+  $('prodStock').innerHTML=pr.length?pr.map(r=>{const i=item(r[0]);return `<div class="st"><div><div class="c">${esc(r[0])}</div><div class="n">${esc(i?shortName(i[1]):'')}</div></div>${!started()?(r[6]==null?'<span class="pill">실사 전</span>':'<span class="pill ok">실사 수량</span>'):r[1]<0?'<span class="pill neg">확인 필요</span>':r[3]>0?'<span class="pill low">생산 필요</span>':'<span class="pill ok">충분</span>'}<div class="v">${!started()?(r[6]==null?'-':fmt(r[6])):fmt(r[1])}</div></div>`}).join(''):'<div class="empty">없음</div>';
+  const pre=!started();const mq=(S.matQ||'').trim().toLowerCase();
+  let ms=ST.mats.slice().sort((a,b)=>b[3]-a[3]||a[0].localeCompare(b[0]));
+  const show=ms.filter(r=>{const m=mat(r[0]);const nm=String(r[4]||(m&&m[1])||'');return(!mq||r[0].toLowerCase().includes(mq)||nm.toLowerCase().includes(mq))&&(!S.matShort||r[3]>0)});
+  $('matCount').textContent=`${ms.length}가지`+(pre?' · 실사 전':'');
+  $('matStockList').innerHTML=show.length?show.map(r=>{const m=mat(r[0]);const u=(m&&m[2])||'';const b0=r[5];const pre=!started()&&(b0===null||b0===undefined);const val=started()?r[1]:b0;const pill=pre?'<span class="pill">실사 전</span>':!started()?'<span class="pill ok">실사 수량</span>':r[5]===null?'<span class="pill neg">실사 안 함</span>':r[3]>0?`<span class="pill low">부족 ${fmt(r[3])}</span>`:r[1]<0?'<span class="pill neg">확인 필요</span>':'<span class="pill ok">있음</span>';
+    return `<div class="st mrow"><div><div class="c">${esc(r[4]||(m&&m[1])||r[0])}</div><div class="n">${esc(r[0])}${r[2]?' · 안전재고 '+fmt(r[2]):''}</div></div>${pill}<div class="v">${pre?'-':fmt(val)}${u&&!pre?`<small>${esc(u)}</small>`:''}</div></div>`}).join(''):`<div class="empty">${mq||S.matShort?'맞는 자재가 없어요':'자재 목록이 아직 없어요'}</div>`;
+  $('stockNote').textContent=pre?'실사 수량이 들어가면 그날부터 입고는 더하고, 생산은 부품표(BOM)대로 자재를 자동으로 빼요. 그 전까지는 숫자 대신 \'실사 전\'으로 보여요.':'숫자는 현장 장부의 재고현황·자재현황 탭에서 가져와요. 생산을 넣으면 부품표(BOM)대로 자재가 빠지고, 자재 확인을 넣으면 그 수량으로 맞춰요.';
   const low=need.length;$('stockBadge').hidden=!low;$('stockBadge').textContent=low}
 
 /* ---------- settle view ---------- */
@@ -753,7 +795,7 @@ function view(){let list=server.entries;
   if(AR)for(const op of pending){if(op.action==='pay'){AR.pays.unshift([op.date,op.cust,op.amount,'앱 입금 확인 · 보내는 중 · id:'+op.id]);const r=AR.rows.find(x=>x[0]===op.cust);if(r&&started()){r[4]+=op.amount;r[5]-=op.amount}}
     if(op.action==='unpay'){const p=AR.pays.find(x=>String(x[3]).includes('id:'+op.id));if(p){AR.pays.unshift([today(),p[1],-p[2],'앱 입금 취소 · 보내는 중 · id:'+op.id]);const r=AR.rows.find(x=>x[0]===p[1]);if(r&&started()){r[4]-=p[2];r[5]+=p[2]}}}}subMonth();netNote();renderAll()}
 let uiChecked=false;
-function apply(j){const first=!ME&&!!j.me;if(j.me){ME=j.me;S.by=ME.who;ls.set('field.by',ME.who)}if(j.people)PEOPLE=j.people;server={entries:j.entries||[],cfg:j.cfg||{},base:j.base||{},master:j.master||server.master,stock:j.stock||server.stock,orders:j.orders||server.orders,ar:j.ar||null};saveServer();loaded=true;view();
+function apply(j){const first=!ME&&!!j.me;if(j.me){ME=j.me;S.by=ME.who;ls.set('field.by',ME.who)}if(j.people)PEOPLE=j.people;server={entries:j.entries||[],cfg:j.cfg||{},base:j.base||{},master:j.master||server.master,stock:j.stock||server.stock,orders:j.orders||server.orders,ar:j.ar||null,count:j.count||server.count};saveServer();loaded=true;view();
   if(first)try{syncAlerts()}catch{}
   if(!uiChecked&&window.Native&&Native.checkUi){uiChecked=true;try{Native.checkUi()}catch{}}return j}
 window.__uiReady=v=>{$('upd').hidden=false};
@@ -777,8 +819,9 @@ function subMonth(){entries=rows.filter(e=>e.month===S.month)}
 let flushing=false;
 async function flush(){if(flushing||!pending.length)return;flushing=true;
   try{while(pending.length){const op=pending[0];const j=await api.call('POST',op);srvSeq++;pending.shift();savePending();
-      server={entries:j.entries||[],cfg:j.cfg||{},base:j.base||{},master:j.master||server.master,stock:j.stock||server.stock,orders:j.orders||server.orders,ar:j.ar||null};saveServer();loaded=true;online=true}}
-  catch(e){if(lockFor(e)){flushing=false;view();return}const m=e&&e.message;online=!(m==='timeout'||m==='net'||/^(java|Unable|Failed|connect)/i.test(m||''));if(!online||m==='noapp'||m==='nourl'){flushing=false;view();netErr(e);return}
+      server={entries:j.entries||[],cfg:j.cfg||{},base:j.base||{},master:j.master||server.master,stock:j.stock||server.stock,orders:j.orders||server.orders,ar:j.ar||null,count:j.count||server.count};saveServer();loaded=true;online=true;if(op.action==='countSave')countAck(op)}}
+  catch(e){if(lockFor(e)){flushing=false;view();return}const m=e&&e.message;
+    if(/^count/.test(pending[0]&&pending[0].action||'')&&/unknown action/.test(m||'')){CN.old=true;countUnsend(pending[0]);pending.shift();savePending();flushing=false;view();if(pending.length)return flush();return}online=!(m==='timeout'||m==='net'||/^(java|Unable|Failed|connect)/i.test(m||''));if(!online||m==='noapp'||m==='nourl'){flushing=false;view();netErr(e);return}
     /* 장부가 거절한 줄: 폰에 남겨 두고 알림 */flushing=false;view();netErr(e);return}
   flushing=false;view()}
 function enqueue(op){pending.push(op);savePending();view();return flush()}
@@ -915,6 +958,73 @@ try{const d=JSON.parse(localStorage.getItem('field.state')||'null');if(d&&d.type
 setInterval(()=>{try{localStorage.setItem('field.state',JSON.stringify({type:S.type,dest:S.dest,code:S.code,sup:S.sup,mcode:S.mcode,tab:S.tab,ltype:S.ltype,lby:S.lby}))}catch{}},3000);
 $('urlBox').hidden=!window.Native;
 /* ---------- 알림 설정 ---------- */
+/* ---------- 재고 실사 (한꺼번에 입력) ---------- */
+// 폰에 먼저 저장(field.count) → 1초 뒤 장부 '실사' 탭으로 보냄. 같은 날·같은 코드는 나중에 넣은 것이 이김.
+const CN={old:false,arm:false,t:null};
+let CD=(()=>{try{const c=JSON.parse(localStorage.getItem('field.count')||'null');if(c&&c.rows)return c}catch{}return{date:'',rows:{}}})();
+const saveCD=()=>{try{localStorage.setItem('field.count',JSON.stringify(CD))}catch{}};
+const ipsu=i=>Number(i&&i[6])||(i&&i[0]==='C-H-25'?3:i&&i[3]==='4단'?4:5);
+const countSrv=()=>server.count||{date:'',rows:[],done:[]};
+function countDate(){if(CD.date)return CD.date;const c=countSrv();const d=(c.done||[])[0];return c.date&&!(d&&d.date===c.date)?c.date:today()}
+function countVal(kind,code){const k=kind+'|'+code,l=CD.rows[k];if(l&&l.d===countDate())return l;const c=countSrv();if(c.date!==countDate())return null;
+  const r=(c.rows||[]).find(x=>x[0]===kind&&x[1]===code);return r?{q:r[2],b:r[3],s:r[4],by:r[5],at:r[6],sent:true}:null}
+function countList(kind){return kind==='item'?M.items.filter(live).map(i=>({code:i[0],name:i[1],per:ipsu(i)})):M.mats.map(m=>({code:m[0],name:m[1],unit:m[2]||'개'}))}
+function countN(kind){return countList(kind).filter(x=>{const v=countVal(kind,x.code);return v&&v.q!==''&&v.q!=null}).length}
+function countDoneLast(){return(countSrv().done||[])[0]||null}
+function renderCount(){const d=countDoneLast();const pre=!started();
+  $('countSub').textContent=d?`${d.date} 실사로 ${d.start}부터 계산 중이에요 (마감 ${d.by}). 다시 세면 차이만 조정으로 들어가요.`:
+    (ST&&ST.start?`아직 실사 전이에요. 실사 수량을 넣고 마감하면 그날부터 재고가 계산돼요. (지금 장부 시작일 ${ST.start})`:'실사 수량을 넣고 마감하면 그날부터 재고가 계산돼요.');
+  $('countTitle').textContent=pre&&!d?'재고 실사 · 실사 전':'재고 실사';
+  $('countCard').hidden=!!S.countOpen;$('countView').hidden=!S.countOpen;$('stockMain').hidden=!!S.countOpen;
+  if(!S.countOpen)return;
+  const kind=S.cKind||'mat';$('cDate').value=countDate();
+  $$('#cKind button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===kind));
+  $('cKm').textContent=`${countN('mat')} / ${M.mats.length}`;$('cKi').textContent=`${countN('item')} / ${M.items.filter(live).length}`;
+  $('countNote').textContent=CN.old?'장부 저장 스크립트를 한 번 바꿔야 장부로 모여요. 그 전까지 센 숫자는 이 폰에 그대로 저장돼 있어요.':'출고·생산을 멈추고 셉니다. 넣는 대로 폰에 저장되고, 인터넷이 되면 장부로 모여요. 여러 사람이 나눠 세도 돼요.';
+  $('countNote').className=CN.old?'notice warn':'notice';
+  renderCountList();renderCountFin()}
+function rowHtml(kind,x){const v=countVal(kind,x.code)||{};const has=v.q!==''&&v.q!=null;const by=v.by&&v.by!==S.by?`<div class="by">${esc(v.by)}</div>`:'';
+  if(kind==='item')return `<div class="crow${has?' done':''}" data-k="item" data-c="${esc(x.code)}"><div><div class="c">${esc(x.code)}</div><div class="n">${esc(shortName(x.name))}</div>${by}</div>
+    <div class="in"><input type="number" inputmode="numeric" min="0" data-f="b" value="${v.b??''}" placeholder="묶음" aria-label="${esc(x.code)} 묶음 수">×${x.per}+<input type="number" inputmode="numeric" min="0" data-f="s" value="${v.s??''}" placeholder="낱개" aria-label="${esc(x.code)} 낱개"><span class="tot">${has?fmt(v.q):'-'}</span></div></div>`;
+  return `<div class="crow${has?' done':''}" data-k="mat" data-c="${esc(x.code)}"><div><div class="c">${esc(x.name)}</div><div class="n">${esc(x.code)}</div>${by}</div>
+    <div class="in"><input class="one" type="number" inputmode="decimal" min="0" data-f="q" value="${has?v.q:''}" placeholder="수량" aria-label="${esc(x.name)} 수량">${esc(x.unit)}</div></div>`}
+function renderCountList(){const kind=S.cKind||'mat';const q=(S.cQ||'').trim().toLowerCase();
+  const l=countList(kind).filter(x=>(!q||x.code.toLowerCase().includes(q)||String(x.name).toLowerCase().includes(q))&&(!S.cLeft||!(countVal(kind,x.code)||{}).q&&(countVal(kind,x.code)||{}).q!==0));
+  $('cList').innerHTML=l.length?l.map(x=>rowHtml(kind,x)).join(''):`<div class="empty">${q||S.cLeft?'맞는 것이 없어요':'목록이 없어요'}</div>`}
+function renderCountFin(){const el=$('cFin');const nm=countN('mat'),ni=countN('item'),tm=M.mats.length,ti=M.items.filter(live).length;
+  const unsent=Object.values(CD.rows).filter(r=>r.d===countDate()&&!r.sent).length+pending.filter(o=>o.action==='countSave').length;
+  if(!money()){el.innerHTML=`<b>센 것: 자재 ${nm}/${tm}, 제품 ${ni}/${ti}</b><p class="note">${CN.old?'센 숫자는 이 폰에 저장돼 있어요. 장부 저장 스크립트를 바꾸면 장부로 모여요.':unsent?'보내는 중이에요. 인터넷이 되면 장부로 모여요.':'장부에 모였어요.'} 마감(장부에 올리기)은 지훈님·아버님이 해요.</p>`;return}
+  const first=!countDoneLast();const w=S.cWhen||'after';const d=countDate();const nd=(()=>{const t=new Date(d+'T00:00:00');t.setDate(t.getDate()+1);return t.getFullYear()+'-'+pad(t.getMonth()+1)+'-'+pad(t.getDate())})();
+  el.innerHTML=`<b>실사 마감 · 장부에 올리기</b>
+    <p class="note">센 것: 자재 ${nm}/${tm}, 제품 ${ni}/${ti}.${first?` 안 센 것은 0개로 들어가요.`:' 다시 세는 거라 센 것만 차이를 조정으로 넣어요.'}</p>
+    ${first?`<div class="seg" id="cWhen"><button data-w="after" aria-pressed="${w==='after'}">그날 일 끝나고 셈<small>${nd}부터 계산</small></button><button data-w="before" aria-pressed="${w==='before'}">그날 일 시작 전 셈<small>${d}부터 계산</small></button></div>`:''}
+    ${unsent||CN.old?`<p class="note">${CN.old?'장부 저장 스크립트를 바꾼 뒤에 마감할 수 있어요.':'아직 보내는 중인 숫자가 있어요. 다 모이면 마감할 수 있어요.'}</p>`:''}
+    <button class="ghost${CN.arm?' danger':''}" id="cFinBtn" style="width:100%;margin-top:6px" ${unsent||CN.old||!(nm+ni)?'disabled':''}>${CN.arm?'한 번 더 누르면 장부에 올려요':`${d} 실사 마감하기`}</button>`;
+  const cw=$('cWhen');if(cw)cw.onclick=ev=>{const b=ev.target.closest('button');if(!b)return;S.cWhen=b.dataset.w;renderCountFin()};
+  $('cFinBtn').onclick=countFinish}
+function countSet(kind,code,f,val){const k=kind+'|'+code;const d=countDate();const old=countVal(kind,code)||{};let r={d,b:old.b??'',s:old.s??'',q:old.q??''};
+  if(kind==='item'){r[f]=val;const i=item(code);r.q=r.b===''&&r.s===''?'':(Number(r.b)||0)*ipsu(i)+(Number(r.s)||0)}else{r.q=val}
+  r.at=new Date().toISOString();r.sent=false;r.by=S.by;CD.date=d;CD.rows[k]=r;saveCD();clearTimeout(CN.t);CN.t=setTimeout(countSend,1000)}
+function countSend(){const d=countDate();const list=Object.entries(CD.rows).filter(([k,r])=>r.d===d&&!r.sent);if(!list.length||!canSave())return;
+  list.forEach(([k,r])=>r.sent='q');saveCD();
+  enqueue({action:'countSave',id:newId(),date:d,rows:list.map(([k,r])=>{const[kind,code]=k.split('|');return[kind,code,r.q,r.b,r.s,r.at]})})}
+function countAck(op){op.rows.forEach(x=>{const r=CD.rows[x[0]+'|'+x[1]];if(r&&r.at===x[5])r.sent=true});saveCD()}
+function countUnsend(op){(op.rows||[]).forEach(x=>{const r=CD.rows[x[0]+'|'+x[1]];if(r&&r.at===x[5])r.sent=false});saveCD()}
+function countFinish(){if(!CN.arm){CN.arm=true;renderCountFin();setTimeout(()=>{if(CN.arm){CN.arm=false;renderCountFin()}},5000);return}
+  CN.arm=false;const d=countDate();enqueue({action:'countDone',id:newId(),date:d,when:S.cWhen||'after'});
+  toast(`${d} 실사를 장부에 올리는 중이에요`);S.countOpen=false;CD={date:'',rows:{}};saveCD();renderAll()}
+$('countOpen').onclick=()=>{S.countOpen=true;renderStock();window.scrollTo(0,0)};
+$('countClose').onclick=()=>{S.countOpen=false;countSend();renderStock()};
+$('cKind').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;S.cKind=b.dataset.k;renderCount()};
+$('cQ').addEventListener('input',()=>{S.cQ=$('cQ').value;renderCountList()});
+$('cLeft').addEventListener('change',()=>{S.cLeft=$('cLeft').checked;renderCountList()});
+$('cDate').addEventListener('change',()=>{const v=$('cDate').value;if(!/^\d{4}-\d{2}-\d{2}$/.test(v))return;countSend();CD.date=v;saveCD();renderCount()});
+$('cList').addEventListener('input',ev=>{const t=ev.target;if(!t.dataset.f)return;const row=t.closest('.crow');const v=t.value===''?'':Math.max(0,Number(t.value));
+  countSet(row.dataset.k,row.dataset.c,t.dataset.f,v);const cur=countVal(row.dataset.k,row.dataset.c)||{};const has=cur.q!==''&&cur.q!=null;row.classList.toggle('done',has);
+  const tot=row.querySelector('.tot');if(tot)tot.textContent=has?fmt(cur.q):'-';
+  $('cKm').textContent=`${countN('mat')} / ${M.mats.length}`;$('cKi').textContent=`${countN('item')} / ${M.items.filter(live).length}`;renderCountFin()});
+$('matQ').addEventListener('input',()=>{S.matQ=$('matQ').value;renderStock()});
+$('matShort').addEventListener('change',()=>{S.matShort=$('matShort').checked;renderStock()});
 const WEB=()=>(GS()&&!window.Native)||!!window.__SHELL;
 function alertKinds(){try{const v=JSON.parse(ls.get('field.alerts','null'));if(Array.isArray(v))return v}catch{}if(WEB())return money()?['mail','due']:['due'];return ME&&ME.who==='지훈'?['mail','due']:[]}
 /* 아이폰·PC(웹): 잠금화면 알림 대신, 열 때와 열어 둔 동안 15분마다 화면 맨 위에 알림 */

@@ -1,4 +1,5 @@
-// 아이에스메이드 현장 입력 앱 저장용 스크립트 (2판)
+// 아이에스메이드 현장 입력 앱 저장용 스크립트 (3판)
+// - 3판: 재고 실사 한꺼번에 입력('실사' 탭에 모아 두기) + 실사 마감(기초재고·시작일, 다시 셀 때는 조정 줄)
 // - 앱 기록: 'is 현장 입력 장부'의 '장부' 탭 (수정·삭제용 원본)
 // - 같은 내용을 '아이에스메이드 현장 장부'의 생산·출고·입고·조정 탭에 한 줄씩 넣는다
 //   → 장부의 재고현황·자재현황 수식이 BOM대로 자재를 자동으로 뺀다
@@ -78,18 +79,18 @@ const day_ = v => v instanceof Date ? Utilities.formatDate(v, 'Asia/Seoul', 'yyy
 /* ---------- 현장 장부 기준정보 (10분 캐시) ---------- */
 function master_() {
   const cache = CacheService.getScriptCache();
-  const hit = cache.get('master2');
+  const hit = cache.get('master3');
   if (hit) return JSON.parse(hit);
   const L = ledger_();
   const vals = name => { const s = L.getSheetByName(name); return s ? s.getDataRange().getValues().slice(1) : []; };
   const m = {
-    items: vals('품목').filter(r => r[0]).map(r => [String(r[0]), String(r[1]), String(r[8] === '' ? '' : r[8]), String(r[4]), String(r[9]), String(r[10] || '')]),
+    items: vals('품목').filter(r => r[0]).map(r => [String(r[0]), String(r[1]), String(r[8] === '' ? '' : r[8]), String(r[4]), String(r[9]), String(r[10] || ''), Number(r[5]) || 0]),
     dests: vals('목적지').filter(r => /^\d+$/.test(String(r[0]))).map(r => [String(r[0]), String(r[1]), String(r[3] || '')]),
     mats: vals('자재').filter(r => r[0]).map(r => [String(r[0]), String(r[1]), String(r[3] || '개'), String(r[4] || '')]),
     sups: vals('거래처').filter(r => r[0] && String(r[2]) === '매입').map(r => [String(r[0]), String(r[1])]),
     prices: vals('단가표').filter(r => r[0] && r[1] && r[2] !== '').map(r => [String(r[0]), String(r[1]), Number(r[2]), day_(r[3])])
   };
-  try { cache.put('master2', JSON.stringify(m), 600); } catch (e) {}
+  try { cache.put('master3', JSON.stringify(m), 600); } catch (e) {}
   return m;
 }
 
@@ -102,8 +103,8 @@ function stock_() {
   const n = v => typeof v === 'number' ? v : (v === '' || v === null ? 0 : Number(v) || 0);
   return {
     start: start,
-    items: rows('재고현황').filter(r => r[0]).map(r => [String(r[0]), n(r[2]), n(r[3]), n(r[6]), String(r[9] || ''), n(r[10])]),
-    mats: rows('자재현황').filter(r => r[0]).map(r => [String(r[0]), n(r[2]), n(r[3]), n(r[6]), String(r[7] || '')])
+    items: rows('재고현황').filter(r => r[0]).map(r => [String(r[0]), n(r[2]), n(r[3]), n(r[6]), String(r[9] || ''), n(r[10]), r[1] === '' ? null : n(r[1])]),
+    mats: rows('자재현황').filter(r => r[0]).map(r => [String(r[0]), n(r[2]), n(r[3]), n(r[6]), String(r[7] || ''), r[1] === '' ? null : n(r[1])])
   };
 }
 
@@ -137,6 +138,7 @@ function readAll_(me) {
     if (money_(me)) { try { o.ar = ar_(); } catch (e) { o.arError = String(e); } }
     try { o.stock = stock_(); } catch (e) { o.stockError = String(e); }
     try { o.orders = orders_(); } catch (e) { o.ordersError = String(e); }
+    try { o.count = countView_(); } catch (e) { o.countError = String(e); }
   }
   return o;
 }
@@ -208,6 +210,99 @@ function mirror_(e, sign) {
     put_(L.getSheetByName('조정'), [d, e.code, sign * adj, (sign < 0 ? '앱 자재 확인 취소' : '앱 자재 확인 ' + e.qty + (e.unit || '')) + ' · ' + e.by + ' · id:' + e.id]);
   }
   return e;
+}
+
+/* ---------- 재고 실사 ---------- */
+// 'is 현장 입력 장부'의 '실사' 탭에 센 수량을 모아 둔다 (여러 사람이 나눠 세도 됨, 같은 날·같은 코드는 나중 것이 이김)
+// 마감(지훈님·아버님만): 처음 한 번은 장부 재고현황·자재현황의 '기초재고 (실사)' 칸에 넣고 설정의 장부 시작일을 맞춘다.
+// 그다음부터 다시 셀 때는 기초재고를 건드리지 않고 '조정' 탭에 차이 줄을 넣는다 (장부 규칙: 지우지 않기).
+const COUNT_HEAD = ['실사일', '구분', '코드', '수량', '묶음', '낱개', '입력자', '시각'];
+function countSheet_() {
+  const b = book_();
+  let sh = b.getSheetByName('실사');
+  if (!sh) { sh = b.insertSheet('실사'); sh.getRange(1, 1, 1, COUNT_HEAD.length).setValues([COUNT_HEAD]); sh.setFrozenRows(1); }
+  sh.getRange('A:C').setNumberFormat('@'); sh.getRange('G:H').setNumberFormat('@');
+  return sh;
+}
+function countAll_(sh) {
+  const v = sh.getDataRange().getValues();
+  const out = [];
+  for (let i = 1; i < v.length; i++) {
+    if (!v[i][0]) continue;
+    out.push({ row: i + 1, date: day_(v[i][0]), kind: String(v[i][1]), code: String(v[i][2]), qty: v[i][3] === '' ? '' : Number(v[i][3]),
+      bundles: v[i][4] === '' ? '' : Number(v[i][4]), singles: v[i][5] === '' ? '' : Number(v[i][5]), by: String(v[i][6] || ''), at: text_('at', v[i][7]) });
+  }
+  return out;
+}
+function countDone_() { try { return JSON.parse(props_().getProperty('countDone') || '[]'); } catch (e) { return []; } }
+function countView_() {
+  const all = countAll_(countSheet_());
+  const dates = [...new Set(all.map(r => r.date))].sort();
+  const date = dates.length ? dates[dates.length - 1] : '';
+  return { date: date, dates: dates, rows: all.filter(r => r.date === date).map(r => [r.kind, r.code, r.qty, r.bundles, r.singles, r.by, r.at]), done: countDone_() };
+}
+function countSave_(b, me) {
+  const date = String(b.date || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('실사일이 이상해요');
+  const sh = countSheet_();
+  const all = countAll_(sh);
+  const at = new Map(all.filter(r => r.date === date).map(r => [r.kind + '|' + r.code, r]));
+  const add = [];
+  (b.rows || []).forEach(x => {
+    const kind = x[0] === 'item' ? 'item' : 'mat', code = String(x[1] || '').trim();
+    if (!code) return;
+    const q = x[2] === '' || x[2] === null || x[2] === undefined ? '' : Number(x[2]);
+    if (q !== '' && (!isFinite(q) || q < 0)) return;
+    const row = [date, kind, code, q, x[3] === '' || x[3] == null ? '' : Number(x[3]), x[4] === '' || x[4] == null ? '' : Number(x[4]), me.who, String(x[5] || new Date().toISOString())];
+    const old = at.get(kind + '|' + code);
+    if (old) { if (String(old.at) > row[7]) return; sh.getRange(old.row, 1, 1, row.length).setValues([row]); }
+    else { add.push(row); at.set(kind + '|' + code, { row: -1, at: row[7] }); }
+  });
+  if (add.length) sh.getRange(sh.getLastRow() + 1, 1, add.length, add[0].length).setValues(add);
+}
+function addDay_(d, n) { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
+function countFinish_(b, me) {
+  const done = countDone_();
+  if (done.some(d => d.id === b.id)) return;
+  const date = String(b.date || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('실사일이 이상해요');
+  const rows = countAll_(countSheet_()).filter(r => r.date === date && r.qty !== '');
+  if (!rows.length) throw new Error('그날 센 수량이 없어요');
+  const got = new Map(rows.map(r => [r.kind + '|' + r.code, r.qty]));
+  const L = ledger_();
+  const first = !done.length;
+  let start;
+  if (first) {
+    start = b.when === 'before' ? date : addDay_(date, 1);
+    [['재고현황', 'item'], ['자재현황', 'mat']].forEach(([name, kind]) => {
+      const sh = L.getSheetByName(name);
+      const last = sh.getLastRow();
+      if (last < 2) return;
+      const codes = sh.getRange(2, 1, last - 1, 1).getValues();
+      sh.getRange(2, 2, codes.length, 1).setValues(codes.map(c => { const q = got.get(kind + '|' + String(c[0])); return [c[0] === '' || q === undefined ? '' : q]; }));
+    });
+    L.getSheetByName('설정').getRange(2, 2).setValue(start);
+    const c = L.getSheetByName('설정').getRange(2, 3);
+    c.setValue(String(c.getValue() || '') + ' / ' + date + ' 앱 실사 마감(' + me.who + ')으로 ' + start + '부터 계산');
+  } else {
+    start = done[0].start;
+    if (date < start) throw new Error('장부 시작일(' + start + ')보다 앞선 실사는 올릴 수 없어요');
+    SpreadsheetApp.flush();
+    const st = stock_();
+    const cur = new Map(st.items.map(r => ['item|' + r[0], r[1]]).concat(st.mats.map(r => ['mat|' + r[0], r[1]])));
+    const adj = [];
+    rows.forEach(r => {
+      const d = r.qty - (cur.get(r.kind + '|' + r.code) || 0);
+      if (d) adj.push([date, r.code, d, '실사 차이 (' + date + ' 실사 ' + r.qty + ') · ' + me.who + ' · id:' + b.id]);
+    });
+    if (adj.length) {
+      const sh = L.getSheetByName('조정');
+      const r0 = lastDataRow_(sh) + 1;
+      sh.getRange(r0, 1, adj.length, 4).setValues(adj);
+    }
+  }
+  done.unshift({ id: String(b.id), date: date, start: start, by: me.who, at: new Date().toISOString(), first: first, n: rows.length });
+  props_().setProperty('countDone', JSON.stringify(done.slice(0, 30)));
 }
 
 /* ---------- 주문 (현장 장부 '주문' 탭) ---------- */
@@ -391,7 +486,7 @@ function handlePost_(contents) {
   if (me.setup) return out_({ ok: false, error: 'setup' });
   if (b.action === 'read') return out_(readAll_(me));
   if (b.action === 'alerts') return out_(alerts_(b.kinds, me));
-  if ((b.action === 'config' || b.action === 'pay' || b.action === 'unpay' || b.action === 'arbase') && !money_(me)) return out_({ ok: false, error: '권한이 없어요' });
+  if ((b.action === 'config' || b.action === 'pay' || b.action === 'unpay' || b.action === 'arbase' || b.action === 'countDone') && !money_(me)) return out_({ ok: false, error: '권한이 없어요' });
   if (b.row) b.row.by = me.who;   // 입력자는 번호로 정해진다
   if (b.action === 'photo') b.by = me.who;
   const lock = LockService.getScriptLock();
@@ -429,6 +524,10 @@ function handlePost_(contents) {
       }
     } else if (b.action === 'pay' || b.action === 'unpay' || b.action === 'arbase') {
       pay_(b, me);
+    } else if (b.action === 'countSave') {
+      countSave_(b, me);
+    } else if (b.action === 'countDone') {
+      countFinish_(b, me);
     } else if (b.action === 'config') {
       const cs = book_().getSheetByName('설정');
       cs.getRange('A2:B3').setValues([['main', JSON.stringify(b.main || {})], ['base', JSON.stringify(b.base || {})]]);
