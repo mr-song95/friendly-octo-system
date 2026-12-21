@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ismade</title>
-<meta name="ui-version" content="30">
+<meta name="ui-version" content="31">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 /* ===== tokens ===== */
@@ -746,7 +746,7 @@ function entryRow(e,withAct){const u=e.unit||'개';const itemT=e.type==='out'||e
 const meWho=()=>(ME&&ME.who)||S.by||'';
 const photoCan=p=>money()||p.mat==='prod'||(!!p.by&&p.by===meWho());
 const photosOf=e=>rows.filter(p=>p.type==='photo'&&p.photo&&p.date===e.date&&p.mat===e.type).sort((a,b)=>(a.at||'').localeCompare(b.at||''));
-function photoBtn(e){if(e.type==='photo'){if(!e.photo)return'';return photoCan(e)?`<button class="pvb" data-pv="${esc(e.id)}">보기</button>`:'<button class="pvb" disabled title="단가가 있는 전표라 지훈님·아버님만 봐요">돈 보는 분만</button>'}
+function photoBtn(e){if(e.type==='photo'){if(!e.photo)return'';return photoCan(e)?`<button class="pvb" data-pv="${esc(e.id)}">사진 보기</button>`:'<button class="pvb" disabled title="단가가 있는 전표라 지훈님·아버님만 봐요">돈 보는 분만</button>'}
   if(!['out','in','prod'].includes(e.type))return'';const ps=photosOf(e).filter(photoCan);return ps.length?`<button class="pvb" data-pvd="${esc(e.date+'|'+e.type)}">전표${ps.length>1?' '+ps.length:''}</button>`:''}
 /* 자재로 만들 수 있는 대수: 부품표(BOM) 기준, 제품마다 가장 모자란 자재가 정함 */
 const BOMC={rows:null,at:'',busy:false,err:''};
@@ -852,8 +852,8 @@ async function pvShow(){const id=PV.ids[PV.i];const isF=/^f:/.test(id);const fr=
     PV.cache.set(id,src);if(PV.cache.size>8)PV.cache.delete(PV.cache.keys().next().value);if(!$('pv').hidden)pvShow()}
   catch(err){if(PV.ids[PV.i]!==id)return;const m=String(err&&err.message||err);
     const old=/unknown action/.test(m);const net=m==='timeout'||m==='net'||/^(java|Unable|Failed|connect)/i.test(m);
-    const link=old&&money()&&/^https:\/\/drive\.google\.com\//.test(e.photo||'')?`<br><a href="${esc(e.photo)}" target="_blank" rel="noopener">드라이브에서 열기</a>`:'';
-    body.innerHTML=`<p>${old?'장부 저장 스크립트를 새 판(4판)으로 바꾸면 여기서 바로 보여요.':net?'인터넷이 되면 볼 수 있어요.':esc(m)}${link}</p>`}}
+    const pin=m==='pin'||m==='locked';
+    body.innerHTML=`<p>${old?'장부 저장 스크립트를 새 판(4판)으로 바꾸면 여기서 바로 보여요.':net?'인터넷이 되면 볼 수 있어요.':pin?'설정에서 내 번호로 들어오면 볼 수 있어요.':esc(m)}</p><button class="ghost" id="pvRetry" style="margin-top:12px">다시 불러오기</button>`;const rb=$('pvRetry');if(rb)rb.onclick=()=>pvShow()}} // 드라이브 링크로 넘기지 않음: 사진은 항상 앱 안에서
 $('pvX').onclick=pvClose;$('msMore').onclick=()=>{S.msAll=!S.msAll;renderSlips()};$('pvPrev').onclick=()=>{if(PV.i>0){PV.i--;pvShow()}};$('pvNext').onclick=()=>{if(PV.i<PV.ids.length-1){PV.i++;pvShow()}};
 $('pvBody').addEventListener('click',ev=>{if(ev.target.tagName==='IMG')ev.target.classList.toggle('zoom')});
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&!$('pv').hidden)pvClose()});
