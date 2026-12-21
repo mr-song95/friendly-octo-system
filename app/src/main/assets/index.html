@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ismade</title>
-<meta name="ui-version" content="17">
+<meta name="ui-version" content="18">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 /* ===== tokens ===== */
@@ -666,9 +666,9 @@ function renderStock(){
   const need=ST.items.filter(r=>r[3]>0);
   const byLine={};need.forEach(r=>{(byLine[r[4]]=byLine[r[4]]||{q:0,d:0,items:[]});byLine[r[4]].q+=r[3];byLine[r[4]].d+=r[5];byLine[r[4]].items.push(r[0]+' '+fmt(r[3])+'개')});
   const lines=Object.entries(byLine);
-  $('plan').innerHTML=lines.length?`<h3>생산 필요 ${need.length}종</h3>`+lines.map(([ln,v])=>`<p><b>${esc(ln)}</b> ${fmt(v.q)}개 · 약 ${v.d<0.5?'반나절':(Math.round(v.d*2)/2)+'일'} · ${esc(v.items.join(', '))}</p>`).join(''):`<h3>지금 생산이 급한 품목은 없어요</h3><p>재고가 다시 조립 기준 아래로 내려가면 여기에 모여요.</p>`;
+  $('plan').innerHTML=lines.length?`<h3>생산 필요 ${need.length}종</h3>`+lines.map(([ln,v])=>`<p><b>${esc(ln)}</b> ${fmt(v.q)}개 · 약 ${v.d<0.5?'반나절':(Math.round(v.d*2)/2)+'일'} · ${esc(v.items.join(', '))}</p>`).join(''):`<h3>지금 생산이 급한 품목은 없어요</h3><p>주문 품목은 다시 조립 기준 아래로 내려가면, 온라인·재고 품목은 바닥나면 50개씩 여기에 모여요.</p>`;
   $('plan').className='plan '+(lines.length?'alert':'calm');
-  const pr=ST.items.slice().sort((a,b)=>(b[3]>0)-(a[3]>0)||a[1]-b[1]);
+  const pr=ST.items.filter(r=>live(item(r[0]))||!item(r[0])||r[1]!==0).sort((a,b)=>(b[3]>0)-(a[3]>0)||a[1]-b[1]);
   $('prodStock').innerHTML=pr.length?pr.map(r=>{const i=item(r[0]);return `<div class="st"><div><div class="c">${esc(r[0])}</div><div class="n">${esc(i?shortName(i[1]):'')}</div></div>${r[1]<0?'<span class="pill neg">확인 필요</span>':r[3]>0?'<span class="pill low">생산 필요</span>':'<span class="pill ok">충분</span>'}<div class="v">${fmt(r[1])}</div></div>`}).join(''):'<div class="empty">없음</div>';
   let ms=ST.mats.slice().sort((a,b)=>b[3]-a[3]||a[0].localeCompare(b[0]));const short=ms.filter(r=>r[3]>0||r[1]!==0);
   const show=S.matAll?ms:short;$('matAll').hidden=S.matAll||ms.length===show.length;$('matAll').textContent=`자재 전체 보기 (${ms.length}가지)`;
