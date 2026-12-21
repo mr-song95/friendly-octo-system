@@ -222,6 +222,7 @@ function mirror_(e, sign) {
 // 책: ledger(아이에스메이드 현장 장부) 또는 app(is 현장 입력 장부). 방식: append(밑에 덧붙이기) / upsert(키가 같으면 바꾸기, app 책만)
 // 열: 'A:M'처럼. 입력자·시각·id 열: 서버가 채우는 칸(글자 하나, 비우면 안 씀). 키 열: upsert 때 같은 줄을 찾는 칸('A,C').
 // 수식 복사 열: 덧붙인 줄에 바로 윗줄 수식을 복사할 칸('H:K'). 자동: Y면 앱이 읽을 때마다 같이 보냄.
+// 방식 file: 탭 칸에 드라이브 폴더 ID. 읽기 권한이면 폴더 파일 목록·보기, 쓰기 권한이면 사진·PDF 올리기(4판).
 const RULE_HEAD = ['이름', '책', '탭', '읽기', '쓰기', '방식', '열', '입력자 열', '시각 열', 'id 열', '키 열', '수식 복사 열', '자동', '메모'];
 function rules_() {
   const b = book_();
@@ -234,7 +235,7 @@ function rules_() {
   }
   return sh.getDataRange().getValues().slice(1).filter(r => r[0]).map(r => ({
     name: String(r[0]).trim(), book: String(r[1]).trim() === 'app' ? 'app' : 'ledger', tab: String(r[2]).trim(),
-    read: String(r[3] || 'none').trim(), write: String(r[4] || 'none').trim(), mode: String(r[5] || 'append').trim() === 'upsert' ? 'upsert' : 'append',
+    read: String(r[3] || 'none').trim(), write: String(r[4] || 'none').trim(), mode: ({ upsert: 'upsert', file: 'file' })[String(r[5] || 'append').trim()] || 'append',
     cols: String(r[6] || '').trim().toUpperCase(), byCol: String(r[7] || '').trim().toUpperCase(), atCol: String(r[8] || '').trim().toUpperCase(),
     idCol: String(r[9] || '').trim().toUpperCase(), keyCols: String(r[10] || '').trim().toUpperCase(), fCols: String(r[11] || '').trim().toUpperCase(),
     auto: /^(y|yes|예|o)$/i.test(String(r[12] || '').trim()) }));
@@ -248,6 +249,12 @@ function span_(r) { const m = /^([A-Z]+):([A-Z]+)$/.exec(r.cols); return m ? [co
 function cellOut_(v) { return v instanceof Date ? (Utilities.formatDate(v, 'Asia/Seoul', 'HHmm') === '0000' ? day_(v) : v.toISOString()) : v; }
 function tableRead_(r, me) {
   if (!may_(r.read, me)) throw new Error('권한이 없어요');
+  if (r.mode === 'file') {
+    const it = DriveApp.getFolderById(r.tab).getFiles(); const rows = [];
+    while (it.hasNext() && rows.length < 500) { const f = it.next(); rows.push([f.getId(), f.getName(), f.getMimeType(), f.getSize(), f.getDateCreated().toISOString()]); }
+    rows.sort((a, b) => String(b[4]).localeCompare(String(a[4])));
+    return { name: r.name, head: ['파일 ID', '이름', '종류', '크기', '만든 때'], rows: rows };
+  }
   const sh = ruleSheet_(r);
   const [c0, w] = span_(r);
   const last = Math.min(sh.getLastRow(), 5000);
@@ -533,6 +540,48 @@ function savePhoto_(b) {
   return f.getUrl();
 }
 
+// 파일 보기(4판): 규칙으로 읽을 수 있는 표에 그 파일 ID가 적혀 있거나, 방식 file 규칙의 폴더에 든 파일만. 권한은 규칙의 읽기를 따른다.
+const FILE_MIME = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'application/pdf'];
+function fileBlob_(fileId) {
+  const blob = DriveApp.getFileById(fileId).getBlob();
+  const bytes = blob.getBytes();
+  if (bytes.length > 8 * 1024 * 1024) throw new Error('파일이 너무 커요');
+  return { mime: blob.getContentType() || 'application/octet-stream', data: Utilities.base64Encode(bytes) };
+}
+function fileView_(b, me) {
+  const fileId = String(b.fileId || '').replace(/[^-\w]/g, '');
+  if (fileId.length < 20) throw new Error('파일 ID가 이상해요');
+  const r = ruleOf_(b.name);
+  if (!may_(r.read, me)) throw new Error('권한이 없어요');
+  if (r.mode === 'file') {
+    const ps = DriveApp.getFileById(fileId).getParents(); let ok = false;
+    while (ps.hasNext()) if (ps.next().getId() === r.tab) ok = true;
+    if (!ok) throw new Error('이 폴더 파일이 아니에요');
+  } else if (JSON.stringify(tableRead_(r, me).rows).indexOf(fileId) < 0) throw new Error('이 표에 없는 파일이에요');
+  return Object.assign({ ok: true, fileId: fileId }, fileBlob_(fileId));
+}
+function fileAdd_(b, me) {
+  const r = ruleOf_(b.name);
+  if (r.mode !== 'file') throw new Error('파일 규칙이 아니에요');
+  if (!may_(r.write, me)) throw new Error('권한이 없어요');
+  const id = String(b.id || '').replace(/[^\w-]/g, '').slice(0, 40);
+  if (!id) throw new Error('id가 없어요');
+  const mime = String(b.mime || 'image/jpeg');
+  if (FILE_MIME.indexOf(mime) < 0) throw new Error('사진이나 PDF만 올릴 수 있어요');
+  const ext = mime === 'application/pdf' ? '.pdf' : mime === 'image/png' ? '.png' : '.jpg';
+  const fname = '앱_' + id + '_' + String(b.fname || me.who).replace(/[\\/:*?"<>|]/g, '').slice(0, 60) + ext;
+  const folder = DriveApp.getFolderById(r.tab);
+  const same = folder.getFilesByName(fname);
+  const f = same.hasNext() ? same.next() : folder.createFile(Utilities.newBlob(Utilities.base64Decode(String(b.data || '')), mime, fname));
+  return { fileId: f.getId(), url: f.getUrl() };
+}
+function filterRows_(t, b) {
+  const w = b.where;
+  if (w && w.col) { const i = colN_(String(w.col).toUpperCase()) - 1; const off = colN_((String(ruleOf_(t.name).cols).split(':')[0]) || 'A') - 1; t.rows = t.rows.filter(x => String(x[i - off]) === String(w.eq)); }
+  const lim = Number(b.limit) || 0; if (lim > 0) t.rows = t.rows.slice(-lim);
+  return t;
+}
+
 // 사진 보기: 출고·입고 전표는 단가가 찍혀 있을 수 있어 돈 보는 사람(지훈님·아버님)만. 생산 일보와 내가 올린 사진은 누구나.
 const photoOk_ = (e, me) => money_(me) || e.mat === 'prod' || (!!e.by && e.by === me.who);
 function photoView_(b, me) {
@@ -607,7 +656,8 @@ function handlePost_(contents) {
   if (b.action === 'read') return out_(readAll_(me));
   if (b.action === 'alerts') return out_(alerts_(b.kinds, me));
   if (b.action === 'photoView') { try { return out_(photoView_(b, me)); } catch (e) { return out_({ ok: false, error: String(e.message || e) }); } }
-  if (b.action === 'table') { try { const o = readAll_(me); o.table = tableRead_(ruleOf_(b.name), me); return out_(o); } catch (e) { return out_({ ok: false, error: String(e.message || e) }); } }
+  if (b.action === 'table') { try { const o = readAll_(me); if (Array.isArray(b.names)) { o.tablesMore = {}; b.names.slice(0, 10).forEach(n => { try { o.tablesMore[n] = filterRows_(tableRead_(ruleOf_(n), me), b); } catch (e) { o.tablesMore[n] = { error: String(e.message || e) }; } }); } else o.table = filterRows_(tableRead_(ruleOf_(b.name), me), b); return out_(o); } catch (e) { return out_({ ok: false, error: String(e.message || e) }); } }
+  if (b.action === 'fileView') { try { return out_(fileView_(b, me)); } catch (e) { return out_({ ok: false, error: String(e.message || e) }); } }
   if ((b.action === 'config' || b.action === 'pay' || b.action === 'unpay' || b.action === 'arbase' || b.action === 'countDone') && !money_(me)) return out_({ ok: false, error: '권한이 없어요' });
   if (b.row) b.row.by = me.who;   // 입력자는 번호로 정해진다
   if (b.action === 'photo') b.by = me.who;
@@ -652,6 +702,8 @@ function handlePost_(contents) {
       countFinish_(b, me);
     } else if (b.action === 'tableAdd') {
       tableWrite_(b, me);
+    } else if (b.action === 'fileAdd') {
+      const fr = fileAdd_(b, me); SpreadsheetApp.flush(); const o = readAll_(me); o.file = fr; return out_(o);
     } else if (b.action === 'config') {
       const cs = book_().getSheetByName('설정');
       cs.getRange('A2:B3').setValues([['main', JSON.stringify(b.main || {})], ['base', JSON.stringify(b.base || {})]]);
