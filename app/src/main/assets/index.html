@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ismade</title>
-<meta name="ui-version" content="20">
+<meta name="ui-version" content="21">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 /* ===== tokens ===== */
@@ -170,7 +170,7 @@ details.more .in{padding:4px 16px 16px}
 
 /* bottom nav */
 nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--surface);box-shadow:0 -1px 0 var(--line);padding-bottom:env(safe-area-inset-bottom)}
-nav.tabs .wrap{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+nav.tabs .wrap{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
 nav.tabs button{height:var(--nav);border:0;background:none;color:var(--faint);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;font-weight:700;position:relative}
 nav.tabs .pi{width:52px;height:30px;border-radius:999px;display:grid;place-items:center}
 nav.tabs svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -471,13 +471,21 @@ details.adv summary{cursor:pointer;min-height:48px;display:flex;align-items:cent
     <div class="plan" id="plan"></div>
     <h2>제품 재고</h2>
     <div class="card" id="prodStock"></div>
-    <h2>자재 재고 현황 <small id="matCount" style="font-size:14px;color:var(--sub);font-weight:700"></small></h2>
-    <div class="cbar"><input type="text" id="matQ" placeholder="자재 코드·이름 찾기" autocomplete="off"><label><input type="checkbox" id="matShort"> 부족한 것만</label></div>
-    <div class="card" id="matStockList"></div>
-    <button class="ghost more-btn" id="matAll" hidden>자재 전체 보기</button>
+    <button class="ghost more-btn" id="goMat">자재 재고는 '자재' 탭에서 봐요</button>
     <p class="note" id="stockNote"></p>
     <div class="exp"><button class="ghost" id="copyStock">재고표 복사</button></div>
     </div>
+  </section>
+
+  <section id="v-mat" hidden>
+    <div class="pagehead"><h2>자재 재고 <small id="matCount" style="font-size:14px;color:var(--sub);font-weight:700"></small></h2></div>
+    <div class="notice" id="matNotice" hidden></div>
+    <div class="kpis" id="matKpis" hidden></div>
+    <div class="cbar"><input type="text" id="matQ" placeholder="자재 코드·이름 찾기" autocomplete="off"><select id="matSup" style="width:auto;min-width:130px"></select></div>
+    <div class="seg" id="matFil" style="margin-bottom:12px"><button data-f="all">전체<small id="mfAll"></small></button><button data-f="short">부족<small id="mfShort"></small></button><button data-f="order">발주 중<small id="mfOrder"></small></button></div>
+    <div class="card" id="matStockList"></div>
+    <p class="note" id="matNote"></p>
+    <div class="exp"><button class="ghost" id="matCount2Btn">실사 입력</button><button class="ghost" id="copyMat">자재표 복사</button></div>
   </section>
 
   <section id="v-sum" hidden>
@@ -543,6 +551,7 @@ details.adv summary{cursor:pointer;min-height:48px;display:flex;align-items:cent
 <button role="tab" id="t-in" aria-selected="true"><span class="pi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg></span><span>입력</span></button>
 <button role="tab" id="t-list" aria-selected="false"><span class="pi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="3.5" width="15" height="17" rx="2"/><path d="M8.5 8.5h7M8.5 12h7M8.5 15.5h4"/></svg></span><span>장부</span></button>
 <button role="tab" id="t-stock" aria-selected="false"><span class="pi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8 12 4l8.5 4v8.5L12 20.5 3.5 16.5z"/><path d="M3.5 8 12 12l8.5-4M12 12v8.5"/></svg></span><span>재고</span><i id="stockBadge" hidden></i></button>
+<button role="tab" id="t-mat" aria-selected="false"><span class="pi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="13" width="7" height="7" rx="1"/><rect x="13.5" y="13" width="7" height="7" rx="1"/><rect x="8.5" y="4" width="7" height="7" rx="1"/></svg></span><span>자재</span><i id="matBadge" hidden></i></button>
 <button role="tab" id="t-sum" aria-selected="false"><span class="pi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg></span><span>정산</span></button>
 <button role="tab" id="t-set" aria-selected="false"><span class="pi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></span><span>설정</span></button>
 </div></nav>
@@ -699,7 +708,7 @@ function renderList(){
 
 /* ---------- stock view (현장 장부 계산) ---------- */
 function renderStock(){renderCount();
-  if(!ST){$('stockNotice').hidden=false;$('stockNotice').textContent='현장 장부에 연결되면 재고가 나와요.';$('plan').innerHTML='';$('plan').className='plan';$('prodStock').innerHTML='<div class="empty">-</div>';$('matStockList').innerHTML='<div class="empty">-</div>';$('matAll').hidden=true;return}
+  if(!ST){$('stockNotice').hidden=false;$('stockNotice').textContent='현장 장부에 연결되면 재고가 나와요.';$('plan').innerHTML='';$('plan').className='plan';$('prodStock').innerHTML='<div class="empty">-</div>';return}
   $('stockNotice').hidden=started();
   $('stockNotice').textContent=`현장 장부 계산은 ${ST.start}부터 시작돼요. 그 전 입력은 장부에 쌓이기만 하고 재고에는 안 들어가요. 실사한 기초재고를 넣으면 시작돼요.`;
   const need=ST.items.filter(r=>r[3]>0);
@@ -709,14 +718,37 @@ function renderStock(){renderCount();
   $('plan').className='plan '+(lines.length?'alert':'calm');
   const pr=ST.items.filter(r=>live(item(r[0]))||!item(r[0])||r[1]!==0).sort((a,b)=>(b[3]>0)-(a[3]>0)||a[1]-b[1]);
   $('prodStock').innerHTML=pr.length?pr.map(r=>{const i=item(r[0]);return `<div class="st"><div><div class="c">${esc(r[0])}</div><div class="n">${esc(i?shortName(i[1]):'')}</div></div>${!started()?(r[6]==null?'<span class="pill">실사 전</span>':'<span class="pill ok">실사 수량</span>'):r[1]<0?'<span class="pill neg">확인 필요</span>':r[3]>0?'<span class="pill low">생산 필요</span>':'<span class="pill ok">충분</span>'}<div class="v">${!started()?(r[6]==null?'-':fmt(r[6])):fmt(r[1])}</div></div>`}).join(''):'<div class="empty">없음</div>';
-  const pre=!started();const mq=(S.matQ||'').trim().toLowerCase();
-  let ms=ST.mats.slice().sort((a,b)=>b[3]-a[3]||a[0].localeCompare(b[0]));
-  const show=ms.filter(r=>{const m=mat(r[0]);const nm=String(r[4]||(m&&m[1])||'');return(!mq||r[0].toLowerCase().includes(mq)||nm.toLowerCase().includes(mq))&&(!S.matShort||r[3]>0)});
-  $('matCount').textContent=`${ms.length}가지`+(pre?' · 실사 전':'');
-  $('matStockList').innerHTML=show.length?show.map(r=>{const m=mat(r[0]);const u=(m&&m[2])||'';const b0=r[5];const pre=!started()&&(b0===null||b0===undefined);const val=started()?r[1]:b0;const pill=pre?'<span class="pill">실사 전</span>':!started()?'<span class="pill ok">실사 수량</span>':r[5]===null?'<span class="pill neg">실사 안 함</span>':r[3]>0?`<span class="pill low">부족 ${fmt(r[3])}</span>`:r[1]<0?'<span class="pill neg">확인 필요</span>':'<span class="pill ok">있음</span>';
-    return `<div class="st mrow"><div><div class="c">${esc(r[4]||(m&&m[1])||r[0])}</div><div class="n">${esc(r[0])}${r[2]?' · 안전재고 '+fmt(r[2]):''}</div></div>${pill}<div class="v">${pre?'-':fmt(val)}${u&&!pre?`<small>${esc(u)}</small>`:''}</div></div>`}).join(''):`<div class="empty">${mq||S.matShort?'맞는 자재가 없어요':'자재 목록이 아직 없어요'}</div>`;
+  const pre=!started();
   $('stockNote').textContent=pre?'실사 수량이 들어가면 그날부터 입고는 더하고, 생산은 부품표(BOM)대로 자재를 자동으로 빼요. 그 전까지는 숫자 대신 \'실사 전\'으로 보여요.':'숫자는 현장 장부의 재고현황·자재현황 탭에서 가져와요. 생산을 넣으면 부품표(BOM)대로 자재가 빠지고, 자재 확인을 넣으면 그 수량으로 맞춰요.';
   const low=need.length;$('stockBadge').hidden=!low;$('stockBadge').textContent=low}
+
+/* ---------- 자재 탭 ---------- */
+// 수량: 장부 자재현황(규칙 '자재 현황') · 단가: 장부 자재 탭(규칙 '자재 단가', 서버가 지훈님·아버님에게만 보냄)
+function matTables(){const t=server.tables||{};const q=t['자재 현황'],p=t['자재 단가'];
+  const qm=new Map(),pm=new Map();(q&&q.rows||[]).forEach(r=>qm.set(String(r[0]),r));(p&&p.rows||[]).forEach(r=>pm.set(String(r[0]),r));return{qm,pm,hasP:!!(p&&p.rows)}}
+function renderMat(){const T=matTables();const mo=money()&&T.hasP;const st=started();
+  const base=(ST&&ST.mats)||[];const known=new Set(base.map(r=>r[0]));
+  const list=base.map(r=>({code:r[0],cur:r[1],safe:r[2],short:r[3],name:r[4],b0:r[5]})).concat(M.mats.filter(m=>!known.has(m[0])).map(m=>({code:m[0],cur:0,safe:0,short:0,name:m[1],b0:null})));
+  list.forEach(x=>{const m=mat(x.code)||[];const q=T.qm.get(x.code);const p=T.pm.get(x.code);x.unit=(p&&p[3])||m[2]||'개';x.sup=String((p&&p[4])||m[3]||'');x.order=q?Number(q[4])||0:0;x.price=p&&p[5]!==''&&p[5]!=null?Number(String(p[5]).replace(/,/g,''))||0:null;
+    x.val=st?x.cur:(x.b0==null?null:x.b0);if(!x.name)x.name=m[1]||x.code});
+  const sups=[...new Set(list.map(x=>x.sup).filter(Boolean))].sort();const sel=$('matSup');const cur=S.matSup||'';
+  sel.innerHTML='<option value="">매입처 전체</option>'+sups.map(c=>`<option value="${esc(c)}"${c===cur?' selected':''}>${esc(supName(c)||c)}</option>`).join('');
+  const f=S.matFil||'all',q=(S.matQ||'').trim().toLowerCase();
+  const nShort=list.filter(x=>st&&x.short>0).length,nOrder=list.filter(x=>x.order>0).length;
+  $('mfAll').textContent=list.length;$('mfShort').textContent=nShort;$('mfOrder').textContent=nOrder;$$('#matFil button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.f===f));
+  const show=list.filter(x=>(!q||x.code.toLowerCase().includes(q)||String(x.name).toLowerCase().includes(q))&&(!cur||x.sup===cur)&&(f==='all'||(f==='short'&&st&&x.short>0)||(f==='order'&&x.order>0)))
+    .sort((a,b)=>(st?(b.short>0)-(a.short>0):0)||a.code.localeCompare(b.code));
+  $('matCount').textContent=`${list.length}가지`+(st?'':' · 실사 전');
+  const d=countDoneLast();
+  $('matNotice').hidden=st;$('matNotice').textContent=d?`${d.date} 실사 수량이 들어갔어요. ${ST&&ST.start}부터 입고·생산이 반영돼요.`:'기초재고는 12월 말 실사 수량으로 들어가요. 실사 전에는 수량 대신 \'실사 전\'으로 보여요. 실사 입력은 아래 버튼이나 재고 탭에서 해요.';
+  if(mo){const val=list.reduce((s,x)=>s+(x.val!=null&&x.price?x.val*x.price:0),0);const noP=list.filter(x=>!x.price).length;
+    $('matKpis').hidden=false;$('matKpis').innerHTML=`<div><b>${st||d?fmt(Math.round(val))+'원':'-'}</b><span>자재 재고 금액</span></div><div><b>${list.length-noP}</b><span>단가 있는 자재</span></div><div><b>${noP}</b><span>단가 없는 자재</span></div>`}else{$('matKpis').hidden=true;$('matKpis').innerHTML=''}
+  $('matStockList').innerHTML=show.length?show.map(x=>{const pre=x.val==null;
+    const pill=pre?'<span class="pill">실사 전</span>':!st?'<span class="pill ok">실사 수량</span>':x.short>0?`<span class="pill low">부족 ${fmt(x.short)}</span>`:x.cur<0?'<span class="pill neg">확인 필요</span>':x.order>0?`<span class="pill">발주 중 ${fmt(x.order)}</span>`:'<span class="pill ok">있음</span>';
+    const mline=mo?` · ${x.price?fmt(x.price)+'원':'단가 없음'}${x.price&&!pre?' · '+fmt(Math.round(x.val*x.price))+'원':''}`:'';
+    return `<div class="st mrow"><div><div class="c">${esc(x.name)}</div><div class="n">${esc(x.code)}${x.sup?' · '+esc(supName(x.sup)||x.sup):''}${x.safe?' · 안전재고 '+fmt(x.safe):''}${mline}</div></div>${pill}<div class="v">${pre?'-':fmt(x.val)}${!pre?`<small>${esc(x.unit)}</small>`:''}</div></div>`}).join(''):`<div class="empty">${q||cur||f!=='all'?'맞는 자재가 없어요':'자재 목록이 아직 없어요'}</div>`;
+  $('matNote').textContent=st?'생산을 넣으면 부품표(BOM)대로 자재가 빠지고, 입고를 넣으면 더해져요. 자재 확인을 넣으면 그 수량으로 맞춰요.':'실사 수량이 들어가면 그날부터 입고는 더하고, 생산은 부품표(BOM)대로 자재를 자동으로 빼요.';
+  $('matBadge').hidden=!(st&&nShort);$('matBadge').textContent=nShort}
 
 /* ---------- settle view ---------- */
 function bars(el,list,cls){if(!list.length){$(el).innerHTML='<div class="empty">없음</div>';return}
@@ -754,15 +786,14 @@ function renderSettle(){renderAR();const L=scoped();const sum=a=>a.reduce((s,e)=
 
 /* ---------- shell ---------- */
 function renderAll(){
-  const mo=money();$('t-sum').hidden=!mo;if(S.tab==='sum'&&!mo){S.tab='in';['in','list','stock','sum','set'].forEach(k=>{$('t-'+k).setAttribute('aria-selected',k==='in');$('v-'+k).hidden=k!=='in'});$('savebar').hidden=false}
-  $$('nav.tabs .wrap').forEach(x=>x.style.gridTemplateColumns=`repeat(${mo?5:4},minmax(0,1fr))`);
+  const mo=money();$('t-sum').hidden=!mo;if(S.tab==='sum'&&!mo){S.tab='in';['in','list','stock','mat','sum','set'].forEach(k=>{$('t-'+k).setAttribute('aria-selected',k==='in');$('v-'+k).hidden=k!=='in'});$('savebar').hidden=false}
   const names=new Set(['아버님','박부장','지훈']);PEOPLE.forEach(p=>names.add(p.who));rows.forEach(e=>e.by&&names.add(e.by));BYS=[...names];
   $('meName').textContent=ME?ME.who:'-';$('meRole').textContent=ME?(mo?'돈 관련까지 모두 볼 수 있어요.':'입력·장부·재고 수량만 볼 수 있어요. 단가·정산은 안 보여요.'):'';
   renderPeople();
   renderForm();renderToday();renderDays();
-  if(S.tab==='list')renderList();if(S.tab==='stock'||ST)renderStock();if(S.tab==='sum'&&mo)renderSettle();
+  if(S.tab==='list')renderList();if(S.tab==='stock'||ST)renderStock();if(S.tab==='mat'||ST)renderMat();if(S.tab==='sum'&&mo)renderSettle();
   $('verNote').textContent='화면 '+(document.querySelector('meta[name=ui-version]')||{}).content+'판'+(GS()?' · PC 화면':'')}
-function setTab(t){S.tab=t;['in','list','stock','sum','set'].forEach(k=>{$('t-'+k).setAttribute('aria-selected',k===t);$('v-'+k).hidden=k!==t});
+function setTab(t){S.tab=t;['in','list','stock','mat','sum','set'].forEach(k=>{$('t-'+k).setAttribute('aria-selected',k===t);$('v-'+k).hidden=k!==t});
   $('savebar').hidden=t!=='in';renderAll();window.scrollTo(0,0)}
 function banner(msg){$('banner').hidden=!msg;$('banner').textContent=msg||''}
 let toastT;function toast(msg,undo){$('toastMsg').textContent=msg;$('undo').hidden=!undo;$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').hidden=true,undo?7000:3500)}
@@ -947,7 +978,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b
     t.push({품목코드:'공급가',금액:c.sub},{품목코드:'부가세',금액:c.vat},{품목코드:'합계',금액:c.sub+c.vat});
     copyText(c.k+' '+(S.day||monthLab(S.month))+'\n'+table(t,['품목코드','품목명','수량','박스','단가','금액'],'\t'));return}
 });
-['in','list','stock','sum','set'].forEach(k=>$('t-'+k).onclick=()=>setTab(k));
+['in','list','stock','mat','sum','set'].forEach(k=>$('t-'+k).onclick=()=>setTab(k));
 $('minus').onclick=()=>{S.qty=String(Math.max(0,(Number(S.qty)||0)-1));$('qty').value=S.qty;renderSum()};
 $('plus').onclick=()=>{S.qty=String((Number(S.qty)||0)+1);$('qty').value=S.qty;renderSum()};
 ['qty','boxes','memo','date','receiver'].forEach(k=>$(k).addEventListener('input',()=>{S[k]=$(k).value;if(k==='date'&&!S.date)S.date=today();renderSum()}));
@@ -956,7 +987,6 @@ $('direct').addEventListener('input',()=>{const v=$('direct').value.trim().toUpp
   $('direct').classList.toggle('bad',!!v&&!i&&!loose);if(i){S.code=v;S.dest=i[2];renderForm();$('direct').value=v}else if(loose){S.code=v;renderForm();$('direct').value=v}});
 $('photoBtn').onclick=()=>{if(!canSave()){toast('앱이나 저장 주소에서 열어야 올릴 수 있어요');return}$('photoIn').value='';$('photoIn').click()};
 $('photoIn').addEventListener('change',()=>sendPhoto($('photoIn').files[0]));
-$('matAll').onclick=()=>{S.matAll=true;renderStock()};
 $('whoBtn').onclick=()=>{if(ME)setTab('set');else{S.pickWho=true;if(S.tab!=='in')setTab('in');else{renderForm();window.scrollTo(0,0)}}};
 $('switchWho').onclick=()=>showLock('pin');
 $('pinBtn').onclick=submitPin;
@@ -1042,8 +1072,13 @@ $('cList').addEventListener('input',ev=>{const t=ev.target;if(!t.dataset.f)retur
   countSet(row.dataset.k,row.dataset.c,t.dataset.f,v);const cur=countVal(row.dataset.k,row.dataset.c)||{};const has=cur.q!==''&&cur.q!=null;row.classList.toggle('done',has);
   const tot=row.querySelector('.tot');if(tot)tot.textContent=has?fmt(cur.q):'-';
   $('cKm').textContent=`${countN('mat')} / ${M.mats.length}`;$('cKi').textContent=`${countN('item')} / ${M.items.filter(live).length}`;renderCountFin()});
-$('matQ').addEventListener('input',()=>{S.matQ=$('matQ').value;renderStock()});
-$('matShort').addEventListener('change',()=>{S.matShort=$('matShort').checked;renderStock()});
+$('matQ').addEventListener('input',()=>{S.matQ=$('matQ').value;renderMat()});
+$('matSup').addEventListener('change',()=>{S.matSup=$('matSup').value;renderMat()});
+$('matFil').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;S.matFil=b.dataset.f;renderMat()};
+$('goMat').onclick=()=>setTab('mat');
+$('matCount2Btn').onclick=()=>{S.countOpen=true;S.cKind='mat';setTab('stock')};
+$('copyMat').onclick=()=>{const T=matTables();const mo=money()&&T.hasP;const st=started();const rowsX=((ST&&ST.mats)||[]).map(r=>{const p=T.pm.get(r[0]);const o={코드:r[0],이름:r[4],수량:st?r[1]:(r[5]==null?'실사 전':r[5]),부족:r[3]||''};if(mo)o.단가=p?p[5]:'';return o});
+  if(!rowsX.length){toast('자재 목록이 아직 없어요');return}copyText(table(rowsX,Object.keys(rowsX[0]),'\t'))};
 const WEB=()=>(GS()&&!window.Native)||!!window.__SHELL;
 function alertKinds(){try{const v=JSON.parse(ls.get('field.alerts','null'));if(Array.isArray(v))return v}catch{}if(WEB())return money()?['mail','due']:['due'];return ME&&ME.who==='지훈'?['mail','due']:[]}
 /* 아이폰·PC(웹): 잠금화면 알림 대신, 열 때와 열어 둔 동안 15분마다 화면 맨 위에 알림 */
