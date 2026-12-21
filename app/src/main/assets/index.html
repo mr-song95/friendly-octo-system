@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ismade</title>
-<meta name="ui-version" content="27">
+<meta name="ui-version" content="28">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 /* ===== tokens ===== */
@@ -510,7 +510,7 @@ details.adv summary{cursor:pointer;min-height:48px;display:flex;align-items:cent
     <div class="pagehead"><h2>자재 재고 <small id="matCount" style="font-size:14px;color:var(--sub);font-weight:700"></small></h2></div>
     <div class="notice" id="matNotice" hidden></div>
     <div class="kpis" id="matKpis" hidden></div>
-    <div class="card" id="canMake" hidden><div class="cmhead"><b>제품 카탈로그 · 지금 만들 수 있는 대수</b><small id="cmNote"></small></div><input type="search" id="cmQ" placeholder="제품 찾기 (예: 탱크 4단, 나비 4XL, BC-F-1)" autocomplete="off" style="margin-bottom:6px"><div id="cmList"></div><button class="ghost" id="cmMore" hidden style="width:100%;margin-top:8px"></button></div>
+    <div class="card" id="canMake" hidden><div class="cmhead"><b>제품 카탈로그 · 지금 만들 수 있는 대수</b><small id="cmNote"></small></div><input type="search" id="cmQ" placeholder="제품 찾기 (예: 탱크 4단, 나비 4XL, BC-F-1)" autocomplete="off" style="margin-bottom:6px;width:100%"><div id="cmList"></div><button class="ghost" id="cmMore" hidden style="width:100%;margin-top:8px"></button></div>
     <div class="cbar"><input type="text" id="matQ" placeholder="자재 코드·이름 찾기" autocomplete="off"><select id="matSup" style="width:auto;min-width:130px"></select></div>
     <div class="seg" id="matFil" style="margin-bottom:12px"><button data-f="all">전체<small id="mfAll"></small></button><button data-f="short">부족<small id="mfShort"></small></button><button data-f="order">발주 중<small id="mfOrder"></small></button></div>
     <div class="card" id="matStockList"></div>
@@ -758,7 +758,7 @@ function canMakeList(){if(!BOMC.rows||!ST)return null;const{have,any}=cmHave();i
     .sort((a,b)=>b.n-a.n||a.code.localeCompare(b.code))}
 /* 제품을 누르면: 맨 위에 지금 몇 대 가능·막는 자재, 아래에 부품표 자재마다 1대 소요량·재고·몇 대분 (단가·원가는 돈 보는 분만) */
 function cmDetail(x){const{have}=cmHave();const T=matTables();const mo=money()&&T.hasP;const parts=(cmBy().get(x.code)||[]).map(([m,q])=>{const h=have.get(m)||0;const mm=mat(m);const p=T.pm.get(m);const pr=p&&p[5]!==''&&p[5]!=null?Number(String(p[5]).replace(/,/g,''))||0:null;
-    return{m,q,h,n:Math.floor(h/q),name:(mm&&mm[1])||(ST.mats.find(r=>r[0]===m)||[])[4]||m,unit:(p&&p[3])||(mm&&mm[2])||'개',pr}}).sort((a,b)=>a.n-b.n||a.name.localeCompare(b.name));
+    return{m,q,h,n:Math.floor(h/q),name:(mm&&mm[1])||(ST.mats.find(r=>r[0]===m)||[])[4]||m,unit:(p&&p[3])||(mm&&mm[2])||'개',pr}}).sort((a,b)=>a.n-b.n||(x.lim&&a.m===x.lim.m?-1:x.lim&&b.m===x.lim.m?1:0)||a.name.localeCompare(b.name));
   const lim=parts[0];const cost=parts.reduce((s2,r)=>s2+(r.pr?r.pr*r.q:0),0),noP=parts.filter(r=>!r.pr).length;
   return `<div class="cmd"><div class="cmtop"><div><b>지금 ${fmt(x.n)}대 생산 가능</b>${lim?`<span>막는 자재: ${esc(lim.name)} (재고 ${fmt(lim.h)}, 1대 ${fmt(lim.q)})</span>`:''}${mo?`<span>1대 자재 원가 ${fmt(Math.round(cost))}원${noP?` · 단가 없는 자재 ${noP}개 빠짐`:''}</span>`:''}</div></div>
     <div class="cmparts">${parts.map(r=>`<div class="cmp${r===lim?' lim':''}"><div><div class="c">${esc(r.name)}</div><div class="n">${esc(r.m)} · 1대 ${fmt(r.q)}${esc(r.unit)} · 재고 ${fmt(r.h)}${mo&&r.pr?' · '+fmt(r.pr)+'원':''}</div></div><b>${fmt(r.n)}<small>대분</small></b></div>`).join('')}</div></div>`}
