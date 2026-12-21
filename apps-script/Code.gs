@@ -143,7 +143,7 @@ function readAll_(me) {
     try { o.count = countView_(); } catch (e) { o.countError = String(e); }
     o.tables = tables_(me);
     try { o.uiv = uiVer_(); } catch (e) {}
-    o.server = 3;
+    o.server = 4;
   }
   return o;
 }
@@ -533,6 +533,25 @@ function savePhoto_(b) {
   return f.getUrl();
 }
 
+// 사진 보기: 출고·입고 전표는 단가가 찍혀 있을 수 있어 돈 보는 사람(지훈님·아버님)만. 생산 일보와 내가 올린 사진은 누구나.
+const photoOk_ = (e, me) => money_(me) || e.mat === 'prod' || (!!e.by && e.by === me.who);
+function photoView_(b, me) {
+  const id = String(b.id || '');
+  if (!id) throw new Error('사진 id가 없어요');
+  const sh = book_().getSheetByName('장부');
+  const n = findRow_(sh, id);
+  if (n < 0) throw new Error('사진을 찾지 못했어요');
+  const e = objOf_(sh.getRange(n, 1, 1, COLS.length).getValues()[0]);
+  if (e.type !== 'photo' || !e.photo) throw new Error('사진을 찾지 못했어요');
+  if (!photoOk_(e, me)) throw new Error('단가가 있는 전표라 지훈님·아버님만 볼 수 있어요');
+  const m = String(e.photo).match(/[-\w]{25,}/);
+  if (!m) throw new Error('사진 주소가 이상해요');
+  const blob = DriveApp.getFileById(m[0]).getBlob();
+  const bytes = blob.getBytes();
+  if (bytes.length > 6 * 1024 * 1024) throw new Error('사진이 너무 커요');
+  return { ok: true, id: id, mime: blob.getContentType() || 'image/jpeg', data: Utilities.base64Encode(bytes), name: e.name || '사진', date: e.date, by: e.by || '' };
+}
+
 /* ---------- 화면 ---------- */
 function readUi_() {
   const it = DriveApp.getFilesByName(UI_FILE);
@@ -587,6 +606,7 @@ function handlePost_(contents) {
   if (me.setup) return out_({ ok: false, error: 'setup' });
   if (b.action === 'read') return out_(readAll_(me));
   if (b.action === 'alerts') return out_(alerts_(b.kinds, me));
+  if (b.action === 'photoView') { try { return out_(photoView_(b, me)); } catch (e) { return out_({ ok: false, error: String(e.message || e) }); } }
   if (b.action === 'table') { try { const o = readAll_(me); o.table = tableRead_(ruleOf_(b.name), me); return out_(o); } catch (e) { return out_({ ok: false, error: String(e.message || e) }); } }
   if ((b.action === 'config' || b.action === 'pay' || b.action === 'unpay' || b.action === 'arbase' || b.action === 'countDone') && !money_(me)) return out_({ ok: false, error: '권한이 없어요' });
   if (b.row) b.row.by = me.who;   // 입력자는 번호로 정해진다
