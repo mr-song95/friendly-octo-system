@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ismade</title>
-<meta name="ui-version" content="31">
+<meta name="ui-version" content="32">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 /* ===== tokens ===== */
@@ -175,6 +175,15 @@ details.more .in{padding:4px 16px 16px}
 .pvbody img{max-width:100%;height:auto;display:block;border-radius:6px;background:#fff}
 .pvbody img.zoom{max-width:none;width:220%}
 .pvbody p{margin:40px 16px;text-align:center;font-size:16px;line-height:1.5}
+.podoc{width:100%;max-width:980px;background:#fff;color:#111;border-radius:10px;padding:16px;margin:0 auto 24px;font-size:14px;line-height:1.5}
+.podoc p{margin:6px 0;text-align:left;font-size:14px;white-space:pre-wrap}
+.podoc .ph{font-size:13px;color:#555;margin-bottom:10px}.podoc .ph b{display:block;font-size:16px;color:#111}
+.podoc .tw{overflow-x:auto;margin:10px 0}.podoc table{border-collapse:collapse;min-width:100%;font-size:13px}
+.podoc td{border:1px solid #bbb;padding:6px 8px;vertical-align:top;white-space:pre-wrap}.podoc tr:first-child td{background:#f1f3f5;font-weight:700}
+.podoc .files{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.podoc .files button{min-height:40px;padding:0 14px;border-radius:10px;border:1px solid #bbb;background:#f6f7f9;color:#111;font-weight:700}
+.podoc .files button[aria-pressed=true]{background:#1f4fd8;color:#fff;border-color:#1f4fd8}
+.podoc img,.podoc canvas{max-width:100%;height:auto;display:block;margin:8px auto;border:1px solid #ddd}
+.podoc .mailbody{background:#f6f7f9;border-radius:8px;padding:10px;color:#333}
 .pvbody p a{color:#fff;font-weight:800}
 .cmhead{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:6px}.cmhead b{font-size:16px}.cmhead small{color:var(--sub);font-size:12px;font-weight:600;text-align:right}
 .cmrow{cursor:pointer}.cmrow.open{border-bottom:0}
@@ -437,7 +446,7 @@ details.adv summary{cursor:pointer;min-height:48px;display:flex;align-items:cent
     <button class="photo" id="photoBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2.5h7L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.5"/></svg><span><span id="photoLab">명세표 사진 올리기</span><small id="photoHint">찍어서 올리면 저녁에 내용을 읽어 장부에 넣어요</small></span></button>
     <input type="file" id="photoIn" accept="image/*" capture="environment" hidden>
 
-    <div id="orderCard" hidden><p class="qhead" id="orderHead">나갈 주문</p><div class="list" id="orderList" style="margin-bottom:12px"></div></div>
+    <div id="orderCard" hidden><div style="display:flex;align-items:center;gap:8px;margin:0 2px 8px"><p class="qhead" id="orderHead" style="flex:1;margin:0">나갈 주문</p><button class="ghost" id="orderPo" hidden style="min-height:36px;padding:0 12px">발주서 보기</button></div><div class="list" id="orderList" style="margin-bottom:12px"></div></div>
 
     <div id="itemArea">
       <div class="recent" id="recentWrap" hidden><p class="qhead">자주 쓴 품목</p><div class="scroll" id="recent"></div></div>
@@ -476,6 +485,7 @@ details.adv summary{cursor:pointer;min-height:48px;display:flex;align-items:cent
 
   <section id="v-list" hidden>
     <div class="pagehead"><h2>장부</h2></div>
+    <div class="card" id="poCard" hidden><div class="cmhead"><b>발주서 (메일로 온 것)</b><small id="poNote"></small></div><div id="poList"></div></div>
     <div class="bar"><button class="ghost" data-shift="-1" aria-label="이전 달">‹</button><div class="m mlab"></div><button class="ghost" data-shift="1" aria-label="다음 달">›</button></div>
     <div class="day dayChips"></div>
     <div class="filters" id="listType"></div>
@@ -840,8 +850,40 @@ $('onlFile').addEventListener('change',async()=>{const f=$('onlFile').files[0];i
   catch(e){const m=String(e&&e.message||e);toast(/unknown action/.test(m)?'장부 저장 스크립트를 새 판으로 바꾸면 올릴 수 있어요':/사진·PDF|사진이나/.test(m)?'사진·PDF·엑셀만 올릴 수 있어요':'파일을 못 올렸어요: '+m)}});
 $('onlFiles').addEventListener('click',ev=>{const b=ev.target.closest('[data-pvf]');if(!b)return;pvOpen(['f:'+b.dataset.pvf],0)});
 const PV={ids:[],i:0,cache:new Map()};
-function pvOpen(ids,i){PV.ids=ids;PV.i=i||0;$('pv').hidden=false;pvShow()}
-function pvClose(){$('pv').hidden=true;$('pvBody').innerHTML=''}
+function pvOpen(ids,i){PV.ids=ids;PV.i=i||0;PV.po=null;$('pv').hidden=false;pvShow()}
+/* ---------- 발주서 보기 (메일로 온 발주서를 앱 안에서. 단가가 있어 돈 보는 분만) ---------- */
+const PO={mails:null,at:0,err:'',busy:false,file:new Map()};
+function poLoad(force){if(!money()||PO.busy||!PIN)return Promise.resolve();if(!force&&PO.mails&&Date.now()-PO.at<5*60000)return Promise.resolve();PO.busy=true;
+  return api.call('POST',{action:'orderMails'}).then(j=>{PO.mails=j.mails||[];PO.err='';PO.at=Date.now()}).catch(e=>{const m=String(e&&e.message||e);PO.err=/unknown action/.test(m)?'old':m}).finally(()=>{PO.busy=false;renderPo()})}
+function poFor(o){if(!PO.mails)return null;const no=String(o&&o[0]||'');const md=(no.match(/-(\d{4})-/)||[])[1];const y=String(o&&o[1]||'').slice(0,4)||today().slice(0,4);
+  if(md){const k=y+md;const hit=PO.mails.find(m=>m.files.some(f=>f.name.indexOf(k)>=0));if(hit)return hit}return PO.mails[0]||null}
+function renderPo(){const c=$('poCard');if(!c)return;const mo=money();c.hidden=!mo;const ob=$('orderPo');if(ob)ob.hidden=!mo;if(!mo)return;
+  if(PO.err){$('poNote').textContent='';$('poList').innerHTML=`<div class="empty">${PO.err==='old'?'장부 저장 스크립트 7판이 배포되면 보여요':esc(PO.err)}</div>`;return}
+  if(!PO.mails){$('poNote').textContent='';$('poList').innerHTML='<div class="empty">불러오는 중…</div>';return}
+  $('poNote').textContent=PO.mails.length?`최근 60일 ${PO.mails.length}통 · 누르면 앱 안에서 열려요`:'';
+  $('poList').innerHTML=PO.mails.length?PO.mails.slice(0,S.poAll?20:3).map(m=>`<div class="st mrow"><div><div class="c">${esc(m.date)} ${esc(m.from)}</div><div class="n">${esc(m.subject)}${m.files.length?' · '+esc(m.files.map(f=>f.name).join(', ')):''}</div></div><button class="pvb" data-po="${esc(m.id)}" style="min-height:40px;padding:0 16px">발주서 보기</button></div>`).join('')+(PO.mails.length>3?`<button class="ghost" data-poall="1" style="width:100%;margin-top:8px">${S.poAll?'최근 3통만':'전체 '+PO.mails.length+'통 보기'}</button>`:''):'<div class="empty">최근 60일 안에 온 발주 메일이 없어요</div>'}
+async function poOpen(id){if(!money()){toast('발주서는 단가가 있어 지훈님·아버님만 봐요');return}
+  PV.ids=[];PV.po=id;$('pv').hidden=false;$('pvPrev').hidden=$('pvNext').hidden=true;
+  if(!PO.mails){$('pvT').innerHTML='발주서<small>불러오는 중</small>';$('pvBody').innerHTML='<p>불러오는 중…</p>';await poLoad(true)}
+  const m=(PO.mails||[]).find(x=>x.id===id);if(PV.po!==id)return;
+  if(!m){$('pvT').innerHTML='발주서';$('pvBody').innerHTML=`<p>${esc(PO.err==='old'?'장부 저장 스크립트 7판이 배포되면 보여요.':PO.err||'발주 메일을 찾지 못했어요.')}</p>`;return}
+  $('pvT').innerHTML=`${esc(m.subject)}<small>${esc(m.date+' · '+m.from)}</small>`;
+  $('pvBody').innerHTML=`<div class="podoc"><div class="mailbody">${esc(m.body||'').replace(/\n/g,'<br>')}</div>${m.files.length?`<div class="files">${m.files.map(f=>`<button data-pof="${esc(m.id+'|'+f.i)}">${esc(f.name)}</button>`).join('')}</div>`:''}<div id="poFileBody"></div></div>`;
+  if(m.files.length)poFile(m.id,m.files[0].i)}
+async function poFile(id,i){const key=id+'|'+i;document.querySelectorAll('[data-pof]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pof===key));const box=$('poFileBody');if(!box)return;
+  let j=PO.file.get(key);if(!j){box.innerHTML='<p>발주서 여는 중…</p>';try{j=await api.call('POST',{action:'orderMailFile',id,i});PO.file.set(key,j);if(PO.file.size>6)PO.file.delete(PO.file.keys().next().value)}catch(e){if(PV.po===id&&$('poFileBody'))$('poFileBody').innerHTML=`<p>${esc(String(e&&e.message||'열지 못했어요'))}</p><button class="ghost" data-pof="${esc(key)}">다시 불러오기</button>`;return}}
+  if(PV.po!==id||!$('poFileBody'))return;const b2=$('poFileBody');
+  const tbl=rows=>`<div class="tw"><table>${rows.map(r=>`<tr>${r.map(c=>typeof c==='object'&&c?`<td${c.c>1?` colspan="${c.c}"`:''}>${esc(c.v)}</td>`:`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table></div>`;
+  if(j.kind==='doc')b2.innerHTML=j.blocks.map(x=>x.t?tbl(x.t):`<p>${esc(x.p)}</p>`).join('');
+  else if(j.kind==='sheet')b2.innerHTML=j.sheets.map(sh=>`<p><b>${esc(sh.name)}</b></p>`+tbl(sh.rows)).join('');
+  else if(j.kind==='img')b2.innerHTML=`<img alt="${esc(j.name)}" src="data:${esc(j.mime)};base64,${j.data}">`;
+  else if(j.kind==='pdf'){b2.innerHTML='<p>PDF 여는 중…</p>';try{await pdfDraw(j.data,b2)}catch(e){b2.innerHTML='<p>이 PDF는 앱 안에서 그리지 못했어요. 인터넷이 되는지 확인하고 다시 눌러 주세요.</p>'}}
+  else b2.innerHTML='<p>이 파일 형식은 앱 안에서 보여 줄 수 없어요.</p>'}
+function loadJs(u){return new Promise((ok,no)=>{if(document.querySelector('script[src="'+u+'"]')){ok();return}const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+async function pdfDraw(b64,box){const base='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';await loadJs(base+'pdf.min.js');const L=window.pdfjsLib;L.GlobalWorkerOptions.workerSrc=base+'pdf.worker.min.js';
+  const bin=atob(b64);const u8=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)u8[k]=bin.charCodeAt(k);const doc=await L.getDocument({data:u8}).promise;box.innerHTML='';
+  for(let n=1;n<=Math.min(doc.numPages,10);n++){const pg=await doc.getPage(n);const vp=pg.getViewport({scale:1.6});const cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;box.appendChild(cv);await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise}}
+function pvClose(){$('pv').hidden=true;$('pvBody').innerHTML='';PV.po=null}
 async function pvShow(){const id=PV.ids[PV.i];const isF=/^f:/.test(id);const fr=isF?((ONL.files||[]).find(f=>'f:'+f[0]===id)||[]):null;const e=isF?{name:fr[1]||'파일',date:String(fr[4]||'').slice(0,10)}:(rows.find(x=>x.id===id)||{});const n=PV.ids.length;
   $('pvT').innerHTML=`${esc(e.name||'사진')}${n>1?` (${PV.i+1}/${n})`:''}<small>${esc([e.date,e.by].filter(Boolean).join(' · '))}</small>`;
   $('pvPrev').hidden=$('pvNext').hidden=n<2;$('pvPrev').disabled=PV.i<=0;$('pvNext').disabled=PV.i>=n-1;
@@ -854,7 +896,7 @@ async function pvShow(){const id=PV.ids[PV.i];const isF=/^f:/.test(id);const fr=
     const old=/unknown action/.test(m);const net=m==='timeout'||m==='net'||/^(java|Unable|Failed|connect)/i.test(m);
     const pin=m==='pin'||m==='locked';
     body.innerHTML=`<p>${old?'장부 저장 스크립트를 새 판(4판)으로 바꾸면 여기서 바로 보여요.':net?'인터넷이 되면 볼 수 있어요.':pin?'설정에서 내 번호로 들어오면 볼 수 있어요.':esc(m)}</p><button class="ghost" id="pvRetry" style="margin-top:12px">다시 불러오기</button>`;const rb=$('pvRetry');if(rb)rb.onclick=()=>pvShow()}} // 드라이브 링크로 넘기지 않음: 사진은 항상 앱 안에서
-$('pvX').onclick=pvClose;$('msMore').onclick=()=>{S.msAll=!S.msAll;renderSlips()};$('pvPrev').onclick=()=>{if(PV.i>0){PV.i--;pvShow()}};$('pvNext').onclick=()=>{if(PV.i<PV.ids.length-1){PV.i++;pvShow()}};
+$('pvX').onclick=pvClose;$('orderPo').onclick=async()=>{await poLoad();const o=ORD.find(x=>x[0]===S.order)||ORD[0];const m=poFor(o);if(m)poOpen(m.id);else toast(PO.err==='old'?'장부 저장 스크립트 7판이 배포되면 보여요':'발주 메일을 찾지 못했어요')};$('msMore').onclick=()=>{S.msAll=!S.msAll;renderSlips()};$('pvPrev').onclick=()=>{if(PV.i>0){PV.i--;pvShow()}};$('pvNext').onclick=()=>{if(PV.i<PV.ids.length-1){PV.i++;pvShow()}};
 $('pvBody').addEventListener('click',ev=>{if(ev.target.tagName==='IMG')ev.target.classList.toggle('zoom')});
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&!$('pv').hidden)pvClose()});
 function renderToday(){const t=today();const list=rows.filter(e=>e.date===t).sort((a,b)=>(b.at||'').localeCompare(a.at||''));
@@ -1002,7 +1044,7 @@ function applyOp(list,op){
   return list}
 function view(){let list=server.entries;
   for(const op of pending)list=applyOp(list,op);
-  rows=list.map(norm);M=server.master||DEFAULT_M;if(M&&Array.isArray(M.mats)&&M.mats.some(m=>OFFM(m[1])))M={...M,mats:M.mats.filter(m=>!OFFM(m[1]))};ST=server.stock||null;ORD=server.orders||[];
+  rows=list.map(norm);M=server.master||DEFAULT_M;if(M&&Array.isArray(M.mats)&&M.mats.some(m=>OFFM(m[1])))M={...M,mats:M.mats.filter(m=>!OFFM(m[1]))};ST=server.stock||null;ORD=server.orders||[];try{if(loaded&&money())poLoad();renderPo()}catch{}
   AR=server.ar?{rows:server.ar.rows.map(r=>r.slice()),pays:server.ar.pays.slice()}:null;
   if(AR)for(const op of pending){if(op.action==='pay'){AR.pays.unshift([op.date,op.cust,op.amount,'앱 입금 확인 · 보내는 중 · id:'+op.id]);const r=AR.rows.find(x=>x[0]===op.cust);if(r&&arStarted()){r[4]+=op.amount;r[5]-=op.amount}}
     if(op.action==='unpay'){const p=AR.pays.find(x=>String(x[3]).includes('id:'+op.id));if(p){AR.pays.unshift([today(),p[1],-p[2],'앱 입금 취소 · 보내는 중 · id:'+op.id]);const r=AR.rows.find(x=>x[0]===p[1]);if(r&&arStarted()){r[4]-=p[2];r[5]+=p[2]}}}}subMonth();netNote();renderAll()}
@@ -1142,6 +1184,9 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b
   if(b.dataset.day!==undefined){S.day=b.dataset.day;renderAll();return}
   if(b.dataset.shift){shiftMonth(+b.dataset.shift);return}
   if(b.dataset.pv){pvOpen([b.dataset.pv],0);return}
+  if(b.dataset.po){poOpen(b.dataset.po);return}
+  if(b.dataset.pof){const k=b.dataset.pof;const x=k.lastIndexOf('|');poFile(k.slice(0,x),+k.slice(x+1));return}
+  if(b.dataset.poall){S.poAll=!S.poAll;renderPo();return}
   if(b.dataset.pvs){const ids=slipList().filter(photoCan).map(p=>p.id);pvOpen(ids,Math.max(0,ids.indexOf(b.dataset.pvs)));return}
   if(b.dataset.pvd){const[d,t]=b.dataset.pvd.split('|');const ps=photosOf({date:d,type:t}).filter(photoCan);if(ps.length)pvOpen(ps.map(p=>p.id),0);return}
   if(b.dataset.lt){S.ltype=b.dataset.lt;renderList();return}
@@ -1270,7 +1315,7 @@ let webAlBusy=false,webAlShown=[];
 async function webAlerts(){if(!WEB()||!PIN||!ME||webAlBusy)return;const k=(money()?alertKinds():alertKinds().filter(x=>x!=='mail'));if(!k.length){$('webAl').hidden=true;return}
   webAlBusy=true;try{const j=await api.call('POST',{action:'alerts',kinds:k.join(',')});let seen=[];try{seen=JSON.parse(ls.get('field.seenAl','[]'))||[]}catch{}
     const list=(j.alerts||[]).filter(a=>!a.silent&&!seen.includes(a.id)).slice(0,6);webAlShown=list.map(a=>a.id);
-    $('webAlList').innerHTML=list.map(a=>'<div class="alrow"><span>'+esc(a.title||'')+(a.body?'<small>'+esc(a.body)+'</small>':'')+'</span></div>').join('');
+    $('webAlList').innerHTML=list.map(a=>'<div class="alrow"><span>'+esc(a.title||'')+(a.body?'<small>'+esc(a.body)+'</small>':'')+'</span>'+(a.kind==='mail'&&/^mail:/.test(a.id||'')?'<button class="pvb" data-po="'+esc(String(a.id).slice(5))+'" style="margin-left:8px;min-height:36px;padding:0 12px">발주서 보기</button>':'')+'</div>').join('');
     $('webAl').hidden=!list.length}catch{}finally{webAlBusy=false}}
 $('webAlOk').onclick=()=>{let seen=[];try{seen=JSON.parse(ls.get('field.seenAl','[]'))||[]}catch{}seen=seen.concat(webAlShown).slice(-300);ls.set('field.seenAl',JSON.stringify(seen));$('webAl').hidden=true};
 if(WEB()){setInterval(webAlerts,15*60*1000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)webAlerts()});

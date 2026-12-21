@@ -1,4 +1,4 @@
-// 아이에스메이드 현장 입력 앱 저장용 스크립트 (6판)
+// 아이에스메이드 현장 입력 앱 저장용 스크립트 (7판)
 // - 3판: 재고 실사 한꺼번에 입력('실사' 탭에 모아 두기) + 실사 마감(기초재고·시작일, 다시 셀 때는 조정 줄)
 // - 3판: '규칙' 탭으로 여는 범용 읽기·쓰기. 앞으로 새 표 보기·새 입력은 '규칙' 탭에 한 줄 넣고 화면만 바꾸면 되고,
 //        이 스크립트는 다시 배포하지 않아도 된다. 쓰기는 덧붙이기만(장부 규칙: 지우지 않기), 수식(=)은 못 넣는다.
@@ -143,7 +143,7 @@ function readAll_(me) {
     try { o.count = countView_(); } catch (e) { o.countError = String(e); }
     o.tables = tables_(me);
     try { o.uiv = uiVer_(); } catch (e) {}
-    o.server = 6;
+    o.server = 7;
   }
   return o;
 }
@@ -472,6 +472,113 @@ function pay_(b, me) {
   }
 }
 
+/* ---------- 발주 메일 보기 (7판) ---------- */
+// 발주 메일(ORDER_SENDERS)과 첨부 발주서를 앱 안에서 본다. 읽기만 하고 메일은 건드리지 않는다. 단가가 있어 돈 보는 분만.
+const fromOk_ = m => { const f = String(m.getFrom() || '').toLowerCase(); return ORDER_SENDERS.some(a => f.indexOf(a) >= 0); };
+function orderMails_() {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('orderMails');
+  if (hit) return JSON.parse(hit);
+  const out = [];
+  if (ORDER_SENDERS.length) {
+    GmailApp.search('from:(' + ORDER_SENDERS.join(' OR ') + ') newer_than:60d -in:sent', 0, 15).forEach(t => t.getMessages().forEach(m => {
+      if (!fromOk_(m)) return;
+      const files = m.getAttachments({ includeInlineImages: false }).map((a, i) => ({ i: i, name: a.getName(), mime: a.getContentType(), size: a.getSize() }));
+      out.push({ id: m.getId(), at: m.getDate().toISOString(), date: seoul_(m.getDate(), 'yyyy-MM-dd'), from: String(m.getFrom() || '').replace(/<.*>/, '').replace(/"/g, '').trim(), subject: String(m.getSubject() || '(제목 없음)'), body: String(m.getPlainBody() || '').slice(0, 2000), files: files });
+    }));
+  }
+  out.sort((a, b) => b.at.localeCompare(a.at));
+  const o = { ok: true, mails: out.slice(0, 20) };
+  try { cache.put('orderMails', JSON.stringify(o), 300); } catch (e) {}
+  return o;
+}
+const xmlText_ = s => String(s).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (x, n) => String.fromCharCode(+n)).replace(/&amp;/g, '&');
+function docxParaText_(p) {
+  let t = '';
+  String(p).replace(/<w:t(?: [^>]*)?>([\s\S]*?)<\/w:t>|<w:tab\/>|<w:br[^>]*\/>/g, (m, g) => { t += g !== undefined ? xmlText_(g) : (m.indexOf('tab') > 0 ? ' ' : '\n'); return ''; });
+  return t;
+}
+/** docx 본문을 문단·표로 (표 칸 합치기 gridSpan 반영) */
+function docxBlocks_(xml) {
+  const body = (String(xml).match(/<w:body>([\s\S]*)<\/w:body>/) || [, String(xml)])[1];
+  const blocks = [];
+  body.replace(/<w:tbl>[\s\S]*?<\/w:tbl>|<w:p[ >][\s\S]*?<\/w:p>|<w:p\/>/g, m => {
+    if (m.indexOf('<w:tbl>') === 0) {
+      const rows = [];
+      m.replace(/<w:tr[ >][\s\S]*?<\/w:tr>/g, tr => {
+        const cells = [];
+        tr.replace(/<w:tc[ >][\s\S]*?<\/w:tc>/g, tc => {
+          const span = +((tc.match(/<w:gridSpan w:val="(\d+)"/) || [])[1] || 1);
+          const cont = /<w:vMerge\/>|<w:vMerge w:val="continue"\/>/.test(tc);
+          const paras = []; tc.replace(/<w:p[ >][\s\S]*?<\/w:p>/g, p => { paras.push(docxParaText_(p)); return ''; });
+          cells.push({ v: cont ? '' : paras.join('\n').trim(), c: span });
+          return '';
+        });
+        if (cells.length) rows.push(cells);
+        return '';
+      });
+      if (rows.length) blocks.push({ t: rows });
+    } else {
+      const tx = docxParaText_(m);
+      if (tx.trim()) blocks.push({ p: tx });
+    }
+    return '';
+  });
+  return blocks;
+}
+const colIdx_ = r => { const l = String(r).replace(/\d+/g, ''); let n = 0; for (let i = 0; i < l.length; i++) n = n * 26 + (l.charCodeAt(i) - 64); return n - 1; };
+/** xlsx 시트를 표로 (앞 3장, 장마다 200줄까지) */
+function xlsxSheets_(files) {
+  const get = n => { const f = files.find(x => x.getName() === n); return f ? f.getDataAsString('UTF-8') : ''; };
+  const ss = []; get('xl/sharedStrings.xml').replace(/<si>([\s\S]*?)<\/si>/g, (m, g) => { let t = ''; g.replace(/<t(?: [^>]*)?>([\s\S]*?)<\/t>/g, (x, y) => { t += xmlText_(y); return ''; }); ss.push(t); return ''; });
+  const names = []; get('xl/workbook.xml').replace(/<sheet [^>]*name="([^"]*)"/g, (m, g) => { names.push(xmlText_(g)); return ''; });
+  const out = [];
+  for (let k = 1; k <= 3; k++) {
+    const x = get('xl/worksheets/sheet' + k + '.xml');
+    if (!x) break;
+    const rows = [];
+    x.replace(/<row[ >][\s\S]*?<\/row>/g, r => {
+      if (rows.length >= 200) return '';
+      const row = [];
+      r.replace(/<c ([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g, (m, at, inner) => {
+        const ref = (at.match(/r="([A-Z]+\d+)"/) || [])[1]; const ty = (at.match(/t="(\w+)"/) || [])[1];
+        const v = inner ? ((inner.match(/<v>([\s\S]*?)<\/v>/) || [])[1]) : undefined;
+        let val = '';
+        if (ty === 's' && v !== undefined) val = ss[+v] || '';
+        else if (ty === 'inlineStr') { inner.replace(/<t(?: [^>]*)?>([\s\S]*?)<\/t>/g, (q, y) => { val += xmlText_(y); return ''; }); }
+        else if (v !== undefined) val = xmlText_(v);
+        const ci = ref ? colIdx_(ref) : row.length;
+        while (row.length < ci) row.push('');
+        row[ci] = val;
+        return '';
+      });
+      rows.push(row);
+      return '';
+    });
+    out.push({ name: names[k - 1] || ('시트' + k), rows: rows });
+  }
+  return out;
+}
+function orderMailFile_(b) {
+  const m = GmailApp.getMessageById(String(b.id || ''));
+  if (!m || !fromOk_(m)) throw new Error('발주 메일을 찾지 못했어요');
+  const a = m.getAttachments({ includeInlineImages: false })[Number(b.i) || 0];
+  if (!a) throw new Error('첨부 파일을 찾지 못했어요');
+  if (a.getSize() > 6 * 1024 * 1024) throw new Error('파일이 너무 커요');
+  const name = a.getName(), mime = a.getContentType() || '', ext = (name.match(/\.(\w+)$/) || [])[1] || '';
+  const o = { ok: true, name: name, mime: mime };
+  if (/^image\//.test(mime)) { o.kind = 'img'; o.data = Utilities.base64Encode(a.getBytes()); return o; }
+  if (/pdf/i.test(mime) || /^pdf$/i.test(ext)) { o.kind = 'pdf'; o.data = Utilities.base64Encode(a.getBytes()); return o; }
+  if (/^(docx|xlsx)$/i.test(ext) || /officedocument/.test(mime)) {
+    const files = Utilities.unzip(a.copyBlob().setContentType('application/zip'));
+    const doc = files.find(f => f.getName() === 'word/document.xml');
+    if (doc) { o.kind = 'doc'; o.blocks = docxBlocks_(doc.getDataAsString('UTF-8')); return o; }
+    if (files.some(f => f.getName() === 'xl/workbook.xml')) { o.kind = 'sheet'; o.sheets = xlsxSheets_(files); return o; }
+  }
+  o.kind = 'none';
+  return o;
+}
+
 /* ---------- 알림 ---------- */
 const seoul_ = (d, f) => Utilities.formatDate(d, 'Asia/Seoul', f);
 function mailAlerts_() {
@@ -680,6 +787,7 @@ function handlePost_(contents) {
   if (b.action === 'alerts') return out_(alerts_(b.kinds, me));
   if (b.action === 'photoView') { try { return out_(photoView_(b, me)); } catch (e) { return out_({ ok: false, error: String(e.message || e) }); } }
   if (b.action === 'table') { try { const o = readAll_(me); if (Array.isArray(b.names)) { o.tablesMore = {}; b.names.slice(0, 10).forEach(n => { try { o.tablesMore[n] = filterRows_(tableRead_(ruleOf_(n), me), b); } catch (e) { o.tablesMore[n] = { error: String(e.message || e) }; } }); } else o.table = filterRows_(tableRead_(ruleOf_(b.name), me), b); return out_(o); } catch (e) { return out_({ ok: false, error: String(e.message || e) }); } }
+  if (b.action === 'orderMails' || b.action === 'orderMailFile') { try { if (!money_(me)) throw new Error('발주서는 단가가 있어 지훈님·아버님만 볼 수 있어요'); return out_(b.action === 'orderMails' ? orderMails_() : orderMailFile_(b)); } catch (e) { return out_({ ok: false, error: String(e.message || e) }); } }
   if (b.action === 'fileView') { try { return out_(fileView_(b, me)); } catch (e) { return out_({ ok: false, error: String(e.message || e) }); } }
   if ((b.action === 'config' || b.action === 'pay' || b.action === 'unpay' || b.action === 'arbase' || b.action === 'countDone') && !money_(me)) return out_({ ok: false, error: '권한이 없어요' });
   if (b.row) b.row.by = me.who;   // 입력자는 번호로 정해진다
