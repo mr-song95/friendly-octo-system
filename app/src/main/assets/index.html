@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ismade</title>
-<meta name="ui-version" content="21">
+<meta name="ui-version" content="22">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 /* ===== tokens ===== */
@@ -609,6 +609,11 @@ const isItem=()=>S.type==='out'||S.type==='prod';
 const stockItem=c=>ST&&ST.items.find(r=>r[0]===c);
 const stockMat=c=>ST&&ST.mats.find(r=>r[0]===c);
 const started=()=>ST&&ST.start&&today()>=ST.start;
+const LSET=()=>{const t=(server.tables||{})['장부 설정'];const o={};if(t&&t.rows)t.rows.forEach(r=>{o[String(r[0]||'').replace(/\s*\(.*$/,'')]=String(r[1]||'').slice(0,10)});return o};
+const testMode=()=>{const t=LSET()['시험 시작일'];return !!(ST&&ST.start&&t&&t===ST.start&&!countDoneLast())};
+const arStart=()=>LSET()['정산 시작일']||(ST&&ST.start)||'';
+const arStarted=()=>{const a=arStart();return !!a&&today()>=a};
+const TEST_MSG=()=>`시험 계산 중이에요. ${ST.start}부터 기초재고 0으로 입고·생산만 더하고 빼요. 12월 말 실사 마감 때 진짜 기초재고로 바뀌어요. 시험 중엔 생산 필요 알림은 꺼 둬요. 받을 돈은 그대로예요.`;
 function priceOf(cust,code,date){let best=null;M.prices.forEach(p=>{if(p[0]===cust&&p[1]===code&&(!p[3]||p[3]<=date)&&(!best||p[3]>best[3]))best=p});return best?best[2]:null}
 
 /* ---------- input view ---------- */
@@ -709,15 +714,15 @@ function renderList(){
 /* ---------- stock view (현장 장부 계산) ---------- */
 function renderStock(){renderCount();
   if(!ST){$('stockNotice').hidden=false;$('stockNotice').textContent='현장 장부에 연결되면 재고가 나와요.';$('plan').innerHTML='';$('plan').className='plan';$('prodStock').innerHTML='<div class="empty">-</div>';return}
-  $('stockNotice').hidden=started();
-  $('stockNotice').textContent=`현장 장부 계산은 ${ST.start}부터 시작돼요. 그 전 입력은 장부에 쌓이기만 하고 재고에는 안 들어가요. 실사한 기초재고를 넣으면 시작돼요.`;
+  $('stockNotice').hidden=started()&&!testMode();
+  $('stockNotice').textContent=testMode()?TEST_MSG():`현장 장부 계산은 ${ST.start}부터 시작돼요. 그 전 입력은 장부에 쌓이기만 하고 재고에는 안 들어가요. 실사한 기초재고를 넣으면 시작돼요.`;
   const need=ST.items.filter(r=>r[3]>0);
   const byLine={};need.forEach(r=>{(byLine[r[4]]=byLine[r[4]]||{q:0,d:0,items:[]});byLine[r[4]].q+=r[3];byLine[r[4]].d+=r[5];byLine[r[4]].items.push(r[0]+' '+fmt(r[3])+'개')});
   const lines=Object.entries(byLine);
   $('plan').innerHTML=lines.length?`<h3>생산 필요 ${need.length}종</h3>`+lines.map(([ln,v])=>`<p><b>${esc(ln)}</b> ${fmt(v.q)}개 · 약 ${v.d<0.5?'반나절':(Math.round(v.d*2)/2)+'일'} · ${esc(v.items.join(', '))}</p>`).join(''):`<h3>지금 생산이 급한 품목은 없어요</h3><p>주문 품목은 다시 조립 기준 아래로 내려가면, 온라인·재고 품목은 바닥나면 50개씩 여기에 모여요.</p>`;
   $('plan').className='plan '+(lines.length?'alert':'calm');
   const pr=ST.items.filter(r=>live(item(r[0]))||!item(r[0])||r[1]!==0).sort((a,b)=>(b[3]>0)-(a[3]>0)||a[1]-b[1]);
-  $('prodStock').innerHTML=pr.length?pr.map(r=>{const i=item(r[0]);return `<div class="st"><div><div class="c">${esc(r[0])}</div><div class="n">${esc(i?shortName(i[1]):'')}</div></div>${!started()?(r[6]==null?'<span class="pill">실사 전</span>':'<span class="pill ok">실사 수량</span>'):r[1]<0?'<span class="pill neg">확인 필요</span>':r[3]>0?'<span class="pill low">생산 필요</span>':'<span class="pill ok">충분</span>'}<div class="v">${!started()?(r[6]==null?'-':fmt(r[6])):fmt(r[1])}</div></div>`}).join(''):'<div class="empty">없음</div>';
+  $('prodStock').innerHTML=pr.length?pr.map(r=>{const i=item(r[0]);return `<div class="st"><div><div class="c">${esc(r[0])}</div><div class="n">${esc(i?shortName(i[1]):'')}</div></div>${!started()?(r[6]==null?'<span class="pill">실사 전</span>':'<span class="pill ok">실사 수량</span>'):testMode()?'<span class="pill">시험</span>':r[1]<0?'<span class="pill neg">확인 필요</span>':r[3]>0?'<span class="pill low">생산 필요</span>':'<span class="pill ok">충분</span>'}<div class="v">${!started()?(r[6]==null?'-':fmt(r[6])):fmt(r[1])}</div></div>`}).join(''):'<div class="empty">없음</div>';
   const pre=!started();
   $('stockNote').textContent=pre?'실사 수량이 들어가면 그날부터 입고는 더하고, 생산은 부품표(BOM)대로 자재를 자동으로 빼요. 그 전까지는 숫자 대신 \'실사 전\'으로 보여요.':'숫자는 현장 장부의 재고현황·자재현황 탭에서 가져와요. 생산을 넣으면 부품표(BOM)대로 자재가 빠지고, 자재 확인을 넣으면 그 수량으로 맞춰요.';
   const low=need.length;$('stockBadge').hidden=!low;$('stockBadge').textContent=low}
@@ -740,11 +745,11 @@ function renderMat(){const T=matTables();const mo=money()&&T.hasP;const st=start
     .sort((a,b)=>(st?(b.short>0)-(a.short>0):0)||a.code.localeCompare(b.code));
   $('matCount').textContent=`${list.length}가지`+(st?'':' · 실사 전');
   const d=countDoneLast();
-  $('matNotice').hidden=st;$('matNotice').textContent=d?`${d.date} 실사 수량이 들어갔어요. ${ST&&ST.start}부터 입고·생산이 반영돼요.`:'기초재고는 12월 말 실사 수량으로 들어가요. 실사 전에는 수량 대신 \'실사 전\'으로 보여요. 실사 입력은 아래 버튼이나 재고 탭에서 해요.';
+  $('matNotice').hidden=st&&!testMode();$('matNotice').textContent=testMode()?TEST_MSG():d?`${d.date} 실사 수량이 들어갔어요. ${ST&&ST.start}부터 입고·생산이 반영돼요.`:'기초재고는 12월 말 실사 수량으로 들어가요. 실사 전에는 수량 대신 \'실사 전\'으로 보여요. 실사 입력은 아래 버튼이나 재고 탭에서 해요.';
   if(mo){const val=list.reduce((s,x)=>s+(x.val!=null&&x.price?x.val*x.price:0),0);const noP=list.filter(x=>!x.price).length;
     $('matKpis').hidden=false;$('matKpis').innerHTML=`<div><b>${st||d?fmt(Math.round(val))+'원':'-'}</b><span>자재 재고 금액</span></div><div><b>${list.length-noP}</b><span>단가 있는 자재</span></div><div><b>${noP}</b><span>단가 없는 자재</span></div>`}else{$('matKpis').hidden=true;$('matKpis').innerHTML=''}
   $('matStockList').innerHTML=show.length?show.map(x=>{const pre=x.val==null;
-    const pill=pre?'<span class="pill">실사 전</span>':!st?'<span class="pill ok">실사 수량</span>':x.short>0?`<span class="pill low">부족 ${fmt(x.short)}</span>`:x.cur<0?'<span class="pill neg">확인 필요</span>':x.order>0?`<span class="pill">발주 중 ${fmt(x.order)}</span>`:'<span class="pill ok">있음</span>';
+    const pill=pre?'<span class="pill">실사 전</span>':!st?'<span class="pill ok">실사 수량</span>':testMode()&&x.cur<=0?'<span class="pill">시험</span>':x.short>0?`<span class="pill low">부족 ${fmt(x.short)}</span>`:x.cur<0?'<span class="pill neg">확인 필요</span>':x.order>0?`<span class="pill">발주 중 ${fmt(x.order)}</span>`:'<span class="pill ok">있음</span>';
     const mline=mo?` · ${x.price?fmt(x.price)+'원':'단가 없음'}${x.price&&!pre?' · '+fmt(Math.round(x.val*x.price))+'원':''}`:'';
     return `<div class="st mrow"><div><div class="c">${esc(x.name)}</div><div class="n">${esc(x.code)}${x.sup?' · '+esc(supName(x.sup)||x.sup):''}${x.safe?' · 안전재고 '+fmt(x.safe):''}${mline}</div></div>${pill}<div class="v">${pre?'-':fmt(x.val)}${!pre?`<small>${esc(x.unit)}</small>`:''}</div></div>`}).join(''):`<div class="empty">${q||cur||f!=='all'?'맞는 자재가 없어요':'자재 목록이 아직 없어요'}</div>`;
   $('matNote').textContent=st?'생산을 넣으면 부품표(BOM)대로 자재가 빠지고, 입고를 넣으면 더해져요. 자재 확인을 넣으면 그 수량으로 맞춰요.':'실사 수량이 들어가면 그날부터 입고는 더하고, 생산은 부품표(BOM)대로 자재를 자동으로 빼요.';
@@ -761,7 +766,7 @@ function settleData(){const out=scoped().filter(e=>e.type==='out');const cust=ne
 function renderAR(){
   if(!AR){$('arTotal').textContent='-';$('arList').innerHTML='<div class="empty">장부에 연결되면 거래처별 받을 돈이 나와요</div>';$('payList').innerHTML='';$('arNotice').hidden=true;return}
   const tot=AR.rows.reduce((s,r)=>s+Math.max(0,r[5]),0);$('arTotal').textContent=fmt(tot)+'원';
-  $('arNotice').hidden=started();$('arNotice').textContent=`장부 계산은 ${ST&&ST.start||'시작일'}부터예요. 그 전에는 받을 돈이 0으로 보여요. 거래처마다 '기초 미수금'(시작일 전까지 받을 돈)을 넣으면 바로 계산돼요. 입금 기록은 지금부터 넣어도 장부에 남아요.`;
+  $('arNotice').hidden=arStarted();$('arNotice').textContent=`받을 돈 계산은 ${arStart()||'시작일'}부터예요. 그 전에는 받을 돈이 0으로 보여요. 거래처마다 '기초 미수금'(시작일 전까지 받을 돈)을 넣으면 바로 계산돼요. 입금 기록은 지금부터 넣어도 장부에 남아요.`;
   const list=AR.rows.slice().sort((a,b)=>b[5]-a[5]);
   $('arList').innerHTML=list.map(r=>{const open=S.payFor===r[0];return `<div class="ar"><div class="top"><div class="nm"><b>${esc(r[1]||r[0])}</b><small>출고 ${fmt(r[3])} · 입금 ${fmt(r[4])}${r[2]?' · 기초 '+fmt(r[2]):''}</small></div><span class="amt ${r[5]>0?'':'zero'}">${fmt(r[5])}</span><button class="go" data-payfor="${esc(r[0])}">${open?'닫기':'입금 확인'}</button></div>
     ${open?`<div class="payf"><div class="two"><div><p class="lab">들어온 금액 (원)</p><input type="number" inputmode="numeric" id="payAmt" placeholder="0"></div><div><p class="lab">입금일</p><input type="date" id="payDate" value="${today()}"></div></div>
@@ -823,8 +828,8 @@ function view(){let list=server.entries;
   for(const op of pending)list=applyOp(list,op);
   rows=list.map(norm);M=server.master||DEFAULT_M;ST=server.stock||null;ORD=server.orders||[];
   AR=server.ar?{rows:server.ar.rows.map(r=>r.slice()),pays:server.ar.pays.slice()}:null;
-  if(AR)for(const op of pending){if(op.action==='pay'){AR.pays.unshift([op.date,op.cust,op.amount,'앱 입금 확인 · 보내는 중 · id:'+op.id]);const r=AR.rows.find(x=>x[0]===op.cust);if(r&&started()){r[4]+=op.amount;r[5]-=op.amount}}
-    if(op.action==='unpay'){const p=AR.pays.find(x=>String(x[3]).includes('id:'+op.id));if(p){AR.pays.unshift([today(),p[1],-p[2],'앱 입금 취소 · 보내는 중 · id:'+op.id]);const r=AR.rows.find(x=>x[0]===p[1]);if(r&&started()){r[4]-=p[2];r[5]+=p[2]}}}}subMonth();netNote();renderAll()}
+  if(AR)for(const op of pending){if(op.action==='pay'){AR.pays.unshift([op.date,op.cust,op.amount,'앱 입금 확인 · 보내는 중 · id:'+op.id]);const r=AR.rows.find(x=>x[0]===op.cust);if(r&&arStarted()){r[4]+=op.amount;r[5]-=op.amount}}
+    if(op.action==='unpay'){const p=AR.pays.find(x=>String(x[3]).includes('id:'+op.id));if(p){AR.pays.unshift([today(),p[1],-p[2],'앱 입금 취소 · 보내는 중 · id:'+op.id]);const r=AR.rows.find(x=>x[0]===p[1]);if(r&&arStarted()){r[4]-=p[2];r[5]+=p[2]}}}}subMonth();netNote();renderAll()}
 let uiChecked=false;
 function apply(j){const first=!ME&&!!j.me;if(j.me){ME=j.me;S.by=ME.who;ls.set('field.by',ME.who)}if(j.people)PEOPLE=j.people;server={entries:j.entries||[],cfg:j.cfg||{},base:j.base||{},master:j.master||server.master,stock:j.stock||server.stock,orders:j.orders||server.orders,ar:j.ar||null,count:j.count||server.count,tables:j.tables||server.tables,uiv:j.uiv||0,sv:j.server||0};saveServer();loaded=true;view();
   if(first)try{syncAlerts()}catch{}
@@ -1022,8 +1027,8 @@ function countN(kind){return countList(kind).filter(x=>{const v=countVal(kind,x.
 function countDoneLast(){return(countSrv().done||[])[0]||null}
 function renderCount(){const d=countDoneLast();const pre=!started();
   $('countSub').textContent=d?`${d.date} 실사로 ${d.start}부터 계산 중이에요 (마감 ${d.by}). 다시 세면 차이만 조정으로 들어가요.`:
-    (ST&&ST.start?`아직 실사 전이에요. 실사 수량을 넣고 마감하면 그날부터 재고가 계산돼요. (지금 장부 시작일 ${ST.start})`:'실사 수량을 넣고 마감하면 그날부터 재고가 계산돼요.');
-  $('countTitle').textContent=pre&&!d?'재고 실사 · 실사 전':'재고 실사';
+    testMode()?`지금은 시험 계산 중이에요(기초 0, ${ST.start}부터). 12월 말에 실사 수량을 넣고 마감하면 진짜 기초재고로 바뀌어요.`:(ST&&ST.start?`아직 실사 전이에요. 실사 수량을 넣고 마감하면 그날부터 재고가 계산돼요. (지금 장부 시작일 ${ST.start})`:'실사 수량을 넣고 마감하면 그날부터 재고가 계산돼요.');
+  $('countTitle').textContent=testMode()?'재고 실사 · 시험 중':pre&&!d?'재고 실사 · 실사 전':'재고 실사';
   $('countCard').hidden=!!S.countOpen;$('countView').hidden=!S.countOpen;$('stockMain').hidden=!!S.countOpen;
   if(!S.countOpen)return;
   const kind=S.cKind||'mat';$('cDate').value=countDate();
