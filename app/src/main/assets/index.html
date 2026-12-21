@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ismade</title>
-<meta name="ui-version" content="15">
+<meta name="ui-version" content="16">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 /* ===== tokens ===== */
@@ -324,6 +324,34 @@ details.adv summary{cursor:pointer;min-height:48px;display:flex;align-items:cent
 .pay b{font-feature-settings:"tnum"}.pay small{display:block;color:var(--sub);font-size:12px}
 .pay .ghost{min-height:34px;font-size:13px;padding:0 10px}
 @media(min-width:900px){.wrap{max-width:760px}.pick{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* ===== 넓은 화면(PC) ===== 폰 화면은 그대로 */
+.col-a,.col-b{display:contents}
+@media(min-width:1024px){
+  :root{--side:224px}
+  body{padding-left:var(--side)}
+  .wrap{max-width:1240px}
+  main{padding:8px 32px 40px}
+  .top .wrap{padding:14px 32px 12px}
+  nav.tabs{top:0;bottom:0;left:0;right:auto;width:var(--side);box-shadow:1px 0 0 var(--line);padding:84px 0 0}
+  nav.tabs .wrap{display:flex;flex-direction:column;gap:4px;padding:0 14px;max-width:none}
+  nav.tabs button{height:50px;flex-direction:row;justify-content:flex-start;gap:12px;padding:0 12px;border-radius:12px;font-size:16px}
+  nav.tabs .pi{width:auto;height:auto;background:none!important}
+  nav.tabs button[aria-selected=true]{background:var(--sunk)}
+  nav.tabs i{top:14px;left:auto;right:12px}
+  .savebar{left:var(--side);bottom:0}
+  .savebar .wrap{max-width:1240px}
+  .toast{left:calc(var(--side) + 32px);bottom:110px}
+  #v-in:not([hidden]){display:grid;grid-template-columns:minmax(0,1.25fr) minmax(360px,.75fr);gap:28px;align-items:start}
+  .col-a,.col-b{display:block;min-width:0}
+  .col-b{position:sticky;top:84px}
+  .grid{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .pick{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #v-set:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px;align-items:start}
+  #v-set>.pagehead,#v-set>.note,#v-set>details{grid-column:1/-1}
+  #v-stock:not([hidden]),#v-sum:not([hidden]),#v-list:not([hidden]){max-width:1240px}
+  table{font-size:15px}
+}
 </style>
 </head>
 <body data-type="out">
@@ -338,7 +366,7 @@ details.adv summary{cursor:pointer;min-height:48px;display:flex;align-items:cent
   <div class="notice" id="webAl" hidden><p class="qhead" style="margin:0 0 4px">알림</p><div id="webAlList"></div><button class="ghost" id="webAlOk" style="margin-top:8px;width:100%">확인했어요</button></div>
   <div class="banner upd" id="setupBar" hidden><span id="setupText">저장 주소를 넣으면 장부와 연결돼요. 그 전까지 입력은 폰에 모아 둬요.</span><button id="setupBtn">주소 넣기</button></div>
 
-  <section id="v-in">
+  <section id="v-in"><div class="col-a">
     <div class="today" id="todayStats"></div>
 
     <div class="card whocard" id="whoCard" hidden><p class="q">누가 입력하나요?</p><div class="seg" id="c-by"></div><p class="hint">한 번 고르면 이 폰에서 계속 기억해요.</p></div>
@@ -374,6 +402,7 @@ details.adv summary{cursor:pointer;min-height:48px;display:flex;align-items:cent
       </div>
     </div>
 
+  </div><div class="col-b">
     <div class="card">
       <div class="row step"><p class="lab" id="qtyLab">수량 (개)</p>
         <div class="qty"><button id="minus" aria-label="1 빼기">−</button><input type="number" id="qty" inputmode="numeric" min="0" placeholder="0"><button id="plus" aria-label="1 더하기">+</button></div>
@@ -388,7 +417,7 @@ details.adv summary{cursor:pointer;min-height:48px;display:flex;align-items:cent
     </div></details>
 
     <div id="todayCard"><h2 id="todayLab">오늘 입력한 것</h2><div class="list" id="todayList"></div></div>
-  </section>
+  </div></section>
 
   <section id="v-list" hidden>
     <div class="pagehead"><h2>장부</h2></div>
