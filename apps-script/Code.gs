@@ -1,4 +1,4 @@
-// 아이에스메이드 현장 입력 앱 저장용 스크립트 (8판)
+// 아이에스메이드 현장 입력 앱 저장용 스크립트 (9판)
 // - 3판: 재고 실사 한꺼번에 입력('실사' 탭에 모아 두기) + 실사 마감(기초재고·시작일, 다시 셀 때는 조정 줄)
 // - 3판: '규칙' 탭으로 여는 범용 읽기·쓰기. 앞으로 새 표 보기·새 입력은 '규칙' 탭에 한 줄 넣고 화면만 바꾸면 되고,
 //        이 스크립트는 다시 배포하지 않아도 된다. 쓰기는 덧붙이기만(장부 규칙: 지우지 않기), 수식(=)은 못 넣는다.
@@ -26,7 +26,20 @@ const NUM = { qty: true, boxes: true, adj: true };
 /* ---------- 번호와 권한 ---------- */
 // 돈 관련을 볼 수 있는 사람은 이 두 명뿐. 새로 넣는 사람은 모두 'staff'(돈 관련 못 봄).
 const ROLE_OF = { '지훈': 'admin', '아버님': 'full' };
-const roleOf_ = who => ROLE_OF[who] || 'staff';
+// 9판: 지훈님이 사람마다 '온라인만'(온라인 출고 올리기·보기만)으로 정할 수 있다. 돈 보는 두 사람은 바뀌지 않는다.
+const ROLE_SET = ['staff', 'online'];
+function roles_() { try { return JSON.parse(props_().getProperty('roles') || '{}'); } catch (e) { return {}; } }
+const roleOf_ = who => ROLE_OF[who] || (roles_()[who] === 'online' ? 'online' : 'staff');
+const ONLINE_RULE = /^온라인 출고/;   // '온라인만' 사람이 쓸 수 있는 표 (규칙 이름이 '온라인 출고'로 시작)
+function setRole_(me, b) {
+  if (!me || me.role !== 'admin') return { ok: false, error: '권한은 지훈님만 정할 수 있어요' };
+  const who = String(b.who || '').trim().slice(0, 20), role = String(b.role || '');
+  if (!who || ROLE_OF[who]) return { ok: false, error: '이 사람은 권한을 바꿀 수 없어요' };
+  if (ROLE_SET.indexOf(role) < 0) return { ok: false, error: '권한 이름이 이상해요' };
+  const R = roles_(); if (role === 'staff') delete R[who]; else R[who] = role;
+  props_().setProperty('roles', JSON.stringify(R));
+  return { ok: true, people: people_(), roles: roles_() };
+}
 const money_ = me => !!me && (me.role === 'admin' || me.role === 'full');
 function props_() { return PropertiesService.getScriptProperties(); }
 function pins_() { try { return JSON.parse(props_().getProperty('pins') || '{}'); } catch (e) { return {}; } }
@@ -58,9 +71,10 @@ function setPin_(me, b) {
   if (P[h] && P[h].who !== who) return { ok: false, error: '다른 사람이 쓰는 번호예요' };
   Object.keys(P).forEach(k => { if (P[k].who === who) delete P[k]; });
   if (!b.remove) P[h] = { who: who };
+  if (!b.remove && !ROLE_OF[who] && ROLE_SET.indexOf(String(b.role || '')) >= 0) { const R = roles_(); if (b.role === 'staff') delete R[who]; else R[who] = b.role; props_().setProperty('roles', JSON.stringify(R)); }
   if (b.remove && who === '지훈') return { ok: false, error: '지훈님 번호는 지울 수 없어요' };
   props_().setProperty('pins', JSON.stringify(P));
-  return { ok: true, people: people_() };
+  return { ok: true, people: people_(), roles: roles_() };
 }
 
 function book_() { return SpreadsheetApp.openById(SHEET_ID); }
@@ -130,20 +144,25 @@ function readAll_(me) {
       if (r[0] === 'base') base = JSON.parse(r[1] || '{}');
     } catch (e) {}
   });
-  const o = { ok: true, entries: entries, cfg: money_(me) ? cfg : {}, base: base, me: me || null };
+  const o = { ok: true, entries: me && me.role === 'online' ? [] : entries, cfg: money_(me) ? cfg : {}, base: base, me: me || null };
+  if (me && me.role === 'online') { // 9판: 온라인만 → 품목 이름(코드 맞추기용)과 온라인 출고 표만
+    try { const m = master_(); o.master = { items: m.items, dests: [], mats: [], sups: [], prices: [] }; } catch (e) { o.masterError = String(e); }
+    o.tables = tables_(me); try { o.uiv = uiVer_(); } catch (e) {} o.server = 9;
+    return o;
+  }
   if (me) {
     try {
       const m = master_();
       o.master = money_(me) ? m : { items: m.items, dests: m.dests, mats: m.mats, sups: m.sups, prices: [] };
     } catch (e) { o.masterError = String(e); }
-    if (me.role === 'admin') o.people = people_();
+    if (me.role === 'admin') { o.people = people_(); o.roles = roles_(); }
     if (money_(me)) { try { o.ar = ar_(); } catch (e) { o.arError = String(e); } }
     try { o.stock = stock_(); } catch (e) { o.stockError = String(e); }
     try { o.orders = orders_(); } catch (e) { o.ordersError = String(e); }
     try { o.count = countView_(); } catch (e) { o.countError = String(e); }
     o.tables = tables_(me);
     try { o.uiv = uiVer_(); } catch (e) {}
-    o.server = 8;
+    o.server = 9;
   }
   return o;
 }
@@ -243,13 +262,13 @@ function rules_() {
 }
 const colN_ = c => { let n = 0; String(c).replace(/[^A-Z]/g, '').split('').forEach(ch => n = n * 26 + ch.charCodeAt(0) - 64); return n; };
 const lvl_ = me => !me ? 0 : me.role === 'admin' ? 3 : me.role === 'full' ? 2 : 1;
-const may_ = (need, me) => ({ all: 1, money: 2, admin: 3 })[need] ? lvl_(me) >= ({ all: 1, money: 2, admin: 3 })[need] : false;
+const may_ = (need, me, r) => me && me.role === 'online' ? (need === 'all' && !!r && ONLINE_RULE.test(r.name)) : ({ all: 1, money: 2, admin: 3 })[need] ? lvl_(me) >= ({ all: 1, money: 2, admin: 3 })[need] : false;
 function ruleOf_(name) { const r = rules_().find(x => x.name === String(name || '')); if (!r) throw new Error('규칙 없음: ' + name); return r; }
 function ruleSheet_(r) { const sh = (r.book === 'app' ? book_() : ledger_()).getSheetByName(r.tab); if (!sh) throw new Error('탭 없음: ' + r.tab); return sh; }
 function span_(r) { const m = /^([A-Z]+):([A-Z]+)$/.exec(r.cols); return m ? [colN_(m[1]), colN_(m[2]) - colN_(m[1]) + 1] : [1, 26]; }
-function cellOut_(v) { return v instanceof Date ? (Utilities.formatDate(v, 'Asia/Seoul', 'HHmm') === '0000' ? day_(v) : v.toISOString()) : v; }
+function cellOut_(v) { return v instanceof Date ? (Utilities.formatDate(v, 'Asia/Seoul', 'HHmm') === '0000' || Utilities.formatDate(v, 'UTC', 'HHmm') === '0000' ? day_(v) : v.toISOString()) : v; }
 function tableRead_(r, me) {
-  if (!may_(r.read, me)) throw new Error('권한이 없어요');
+  if (!may_(r.read, me, r)) throw new Error('권한이 없어요');
   if (r.mode === 'file') {
     const it = DriveApp.getFolderById(r.tab).getFiles(); const rows = [];
     while (it.hasNext() && rows.length < 500) { const f = it.next(); rows.push([f.getId(), f.getName(), f.getMimeType(), f.getSize(), f.getDateCreated().toISOString()]); }
@@ -263,10 +282,10 @@ function tableRead_(r, me) {
   const v = sh.getRange(1, c0, last, w).getValues().map(row => row.map(cellOut_));
   return { name: r.name, head: v[0], rows: v.slice(1).filter(x => x.some(y => y !== '' && y !== null)) };
 }
-function tables_(me) { const o = {}; try { rules_().filter(r => r.auto && may_(r.read, me)).forEach(r => { try { o[r.name] = tableRead_(r, me); } catch (e) { o[r.name] = { error: String(e) }; } }); } catch (e) {} return o; }
+function tables_(me) { const o = {}; try { rules_().filter(r => r.auto && may_(r.read, me, r)).forEach(r => { try { o[r.name] = tableRead_(r, me); } catch (e) { o[r.name] = { error: String(e) }; } }); } catch (e) {} return o; }
 function tableWrite_(b, me) {
   const r = ruleOf_(b.name);
-  if (!may_(r.write, me)) throw new Error('권한이 없어요');
+  if (!may_(r.write, me, r)) throw new Error('권한이 없어요');
   if (r.mode === 'upsert' && r.book !== 'app') throw new Error('장부에는 덧붙이기만 돼요');
   const rows = Array.isArray(b.rows) ? b.rows : [];
   if (!rows.length || rows.length > 500) throw new Error('줄 수가 이상해요');
@@ -630,7 +649,7 @@ function stockAlerts_() {
 // 규칙 알림(5판): 자동='알림'인 표에 최근 2일 안에 들어온 줄을 한 번에 묶어 알림(같이 보낸 묶음은 한 알림).
 function ruleAlerts_(me) {
   const out = []; const since = Date.now() - 2 * 86400000;
-  rules_().filter(r => r.alert && r.mode !== 'file' && may_(r.read, me)).forEach(r => {
+  rules_().filter(r => r.alert && r.mode !== 'file' && may_(r.read, me, r)).forEach(r => {
     const t = tableRead_(r, me); const [c0] = span_(r);
     const iAt = r.atCol ? colN_(r.atCol) - c0 : -1, iId = r.idCol ? colN_(r.idCol) - c0 : -1, iBy = r.byCol ? colN_(r.byCol) - c0 : -1;
     const groups = new Map();
@@ -642,7 +661,7 @@ function ruleAlerts_(me) {
       const g = groups.get(key) || { rows: [], by: iBy >= 0 ? String(row[iBy] || '') : '', at: at }; g.rows.push(row); groups.set(key, g);
     });
     groups.forEach((g, key) => {
-      const show = row => row.filter((x, j) => j !== iAt && j !== iId && j !== iBy && x !== '' && x !== null).slice(0, 4).join(' ');
+      const show = row => row.filter((x, j) => j !== iAt && j !== iId && j !== iBy && x !== '' && x !== null).slice(0, 4).map(x => /^\d{4}-\d\d-\d\dT00:00:00(\.000)?Z$/.test(String(x)) ? String(x).slice(0, 10) : x).join(' ');
       out.push({ id: 'rule:' + r.name + ':' + key, kind: 'rules', title: r.name + (g.by ? ' · ' + g.by : ''), body: show(g.rows[0]) + (g.rows.length > 1 ? ' 외 ' + (g.rows.length - 1) + '줄' : ''), at: new Date(g.at).toISOString() });
     });
   });
@@ -665,6 +684,7 @@ function alerts_(kinds, me) {
   const pref = me && !me.setup ? alertPrefs_(me) : null;
   if (Array.isArray(pref) && String(kinds || '') !== '') pref.forEach(x => { if (k.indexOf(x) < 0) k.push(x); }); // 폰이 알림을 켰을 때만 합친다
   if (!money_(me)) k = k.filter(x => x !== 'mail'); // 발주 메일 알림은 지훈님·아버님만
+  if (me && me.role === 'online') k = k.filter(x => x === 'rules'); // 온라인만: 온라인 출고 알림만
   let out = [];
   const add = (name, fn) => { if (k.indexOf(name) >= 0) { try { out = out.concat(fn()); } catch (e) { out.push({ id: 'err:' + name, kind: 'err', title: '알림 확인 오류', body: String(e), silent: true }); } } };
   add('mail', mailAlerts_); add('due', dueAlerts_); add('stock', stockAlerts_); add('rules', () => ruleAlerts_(me));
@@ -697,7 +717,7 @@ function fileView_(b, me) {
   const fileId = String(b.fileId || '').replace(/[^-\w]/g, '');
   if (fileId.length < 20) throw new Error('파일 ID가 이상해요');
   const r = ruleOf_(b.name);
-  if (!may_(r.read, me)) throw new Error('권한이 없어요');
+  if (!may_(r.read, me, r)) throw new Error('권한이 없어요');
   if (r.mode === 'file') {
     const ps = DriveApp.getFileById(fileId).getParents(); let ok = false;
     while (ps.hasNext()) if (ps.next().getId() === r.tab) ok = true;
@@ -708,7 +728,7 @@ function fileView_(b, me) {
 function fileAdd_(b, me) {
   const r = ruleOf_(b.name);
   if (r.mode !== 'file') throw new Error('파일 규칙이 아니에요');
-  if (!may_(r.write, me)) throw new Error('권한이 없어요');
+  if (!may_(r.write, me, r)) throw new Error('권한이 없어요');
   const id = String(b.id || '').replace(/[^\w-]/g, '').slice(0, 40);
   if (!id) throw new Error('id가 없어요');
   const mime = String(b.mime || 'image/jpeg');
@@ -728,7 +748,7 @@ function filterRows_(t, b) {
 }
 
 // 사진 보기: 출고·입고 전표는 단가가 찍혀 있을 수 있어 돈 보는 사람(지훈님·아버님)만. 생산 일보와 내가 올린 사진은 누구나.
-const photoOk_ = (e, me) => money_(me) || e.mat === 'prod' || (!!e.by && e.by === me.who);
+const photoOk_ = (e, me) => money_(me) || (me.role !== 'online' && (e.mat === 'prod' || (!!e.by && e.by === me.who)));
 function photoView_(b, me) {
   const id = String(b.id || '');
   if (!id) throw new Error('사진 id가 없어요');
@@ -798,6 +818,8 @@ function handlePost_(contents) {
   }
   if (!me) return out_({ ok: false, error: 'pin' });
   if (me.setup) return out_({ ok: false, error: 'setup' });
+  if (b.action === 'setRole') return out_(setRole_(me, b));
+  if (me.role === 'online' && ['read', 'alerts', 'alertPrefs', 'alertTest', 'table', 'fileView', 'tableAdd', 'fileAdd'].indexOf(b.action) < 0) return out_({ ok: false, error: '온라인 출고만 쓸 수 있어요' });
   if (b.action === 'read') return out_(readAll_(me));
   if (b.action === 'alerts') return out_(alerts_(b.kinds, me));
   if (b.action === 'alertPrefs') return out_({ ok: true, kinds: alertPrefs_(me, b.kinds) });
