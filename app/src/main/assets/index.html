@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ismade</title>
-<meta name="ui-version" content="14">
+<meta name="ui-version" content="15">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 /* ===== tokens ===== */
@@ -885,7 +885,7 @@ try{const d=JSON.parse(localStorage.getItem('field.state')||'null');if(d&&d.type
 setInterval(()=>{try{localStorage.setItem('field.state',JSON.stringify({type:S.type,dest:S.dest,code:S.code,sup:S.sup,mcode:S.mcode,tab:S.tab,ltype:S.ltype,lby:S.lby}))}catch{}},3000);
 $('urlBox').hidden=!window.Native;
 /* ---------- 알림 설정 ---------- */
-const WEB=()=>GS()&&!window.Native;
+const WEB=()=>(GS()&&!window.Native)||!!window.__SHELL;
 function alertKinds(){try{const v=JSON.parse(ls.get('field.alerts','null'));if(Array.isArray(v))return v}catch{}if(WEB())return money()?['mail','due']:['due'];return ME&&ME.who==='지훈'?['mail','due']:[]}
 /* 아이폰·PC(웹): 잠금화면 알림 대신, 열 때와 열어 둔 동안 15분마다 화면 맨 위에 알림 */
 let webAlBusy=false,webAlShown=[];
@@ -895,7 +895,7 @@ async function webAlerts(){if(!WEB()||!PIN||!ME||webAlBusy)return;const k=(money
     $('webAlList').innerHTML=list.map(a=>'<div class="alrow"><span>'+esc(a.title||'')+(a.body?'<small>'+esc(a.body)+'</small>':'')+'</span></div>').join('');
     $('webAl').hidden=!list.length}catch{}finally{webAlBusy=false}}
 $('webAlOk').onclick=()=>{let seen=[];try{seen=JSON.parse(ls.get('field.seenAl','[]'))||[]}catch{}seen=seen.concat(webAlShown).slice(-300);ls.set('field.seenAl',JSON.stringify(seen));$('webAl').hidden=true};
-if(GS()&&!window.Native){setInterval(webAlerts,15*60*1000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)webAlerts()});
+if(WEB()){setInterval(webAlerts,15*60*1000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)webAlerts()});
   try{$('photoIn').removeAttribute('capture')}catch{}}
 function syncAlerts(){const k=alertKinds();$$('[data-alert]').forEach(i=>i.checked=k.includes(i.dataset.alert));
   const can=!!(window.Native&&Native.setAlerts),web=WEB();$('alertCard').hidden=!can&&!web;$$('[data-alert]').forEach(i=>i.disabled=!can&&!web);

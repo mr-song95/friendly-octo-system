@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ismade</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ismade">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#0F1C2E">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+body{margin:0;font:16px/1.5 system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;background:#F2F3F5;color:#101317;
+  min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box}
+.box{max-width:420px;width:100%;background:#fff;border-radius:18px;padding:28px 22px;box-shadow:0 2px 12px rgba(0,0,0,.08);text-align:center}
+.box img{width:72px;height:72px;border-radius:16px}
+h1{font-size:22px;margin:12px 0 4px;font-family:Georgia,"Noto Serif",serif}
+p{color:#59626D;font-size:15px;margin:0 0 16px}
+input{width:100%;box-sizing:border-box;font-size:16px;padding:14px;border:1px solid #CDD3DA;border-radius:12px;margin-bottom:10px}
+button{width:100%;font-size:17px;font-weight:700;padding:14px;border:0;border-radius:12px;background:#0F1C2E;color:#fff}
+.err{color:#C0392B;font-size:14px;min-height:20px;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="box" id="box" hidden>
+  <img src="icon-180.png" alt="ismade 로고">
+  <h1>ismade</h1>
+  <p id="msg">처음 한 번만, 지훈님께 받은 저장 주소를 붙여 넣어 주세요.</p>
+  <div id="form">
+    <input id="u" type="url" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec">
+    <button id="go">시작하기</button>
+  </div>
+  <div class="err" id="err"></div>
+</div>
+<script>
+/* ismade 홈 화면 앱(아이폰·PC 공용 껍데기).
+   - 저장 주소는 이 기기에만 보관하고, 이 파일에는 주소나 회사 자료가 없어요.
+   - 화면은 저장 주소에서 받아 이 기기에 보관해요. 인터넷이 끊겨도 열리고, 입력은 모았다가 연결되면 올라가요.
+   - 새 화면이 나오면 화면 위 '지금 바꾸기'로 바꿔요. 다시 설치하지 않아요. */
+(function(){
+var K_URL='shell.url',K_UI='shell.ui';
+var HEAD='<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">'+
+  '<meta name="apple-mobile-web-app-title" content="ismade"><meta name="theme-color" content="#0F1C2E">'+
+  '<link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png"><link rel="manifest" href="manifest.webmanifest">';
+function okUrl(u){return /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(u)}
+function ver(h){var m=/<meta name="ui-version" content="(\d+)">/.exec(h||'');return m?+m[1]:0}
+function get(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function put(k,v){try{localStorage.setItem(k,v);return true}catch(e){return false}}
+
+/* 화면 안에서 쓰는 다리. 안드로이드 앱의 Native와 같은 모양이라 화면 코드는 그대로 써요. */
+function bridge(){
+  var K_URL='shell.url',K_UI='shell.ui';
+  function get(k){try{return localStorage.getItem(k)}catch(e){return null}}
+  function put(k,v){try{localStorage.setItem(k,v);return true}catch(e){return false}}
+  function ver(h){var m=/<meta name="ui-version" content="(\d+)">/.exec(h||'');return m?+m[1]:0}
+  function url(){return get(K_URL)||''}
+  window.__SHELL=1;
+  window.Native={
+    getUrl:function(){return url()},
+    setUrl:function(u){u=String(u||'').trim();if(u&&!/^https:\/\/script\.google\.com\//.test(u))return;put(K_URL,u)},
+    request:function(id,method,body){
+      var u=url();if(!u){setTimeout(function(){window.__resp(id,false,'nourl')},0);return}
+      var opt=method==='POST'?{method:'POST',body:body,headers:{'Content-Type':'text/plain;charset=utf-8'},redirect:'follow'}:{redirect:'follow'};
+      var target=method==='POST'?u:u+(u.indexOf('?')>=0?'&':'?')+'data=1';
+      fetch(target,opt).then(function(r){if(!r.ok)throw new Error('http '+r.status);return r.text()})
+        .then(function(t){window.__resp(id,true,t)},function(e){window.__resp(id,false,'net')});
+    },
+    uiVersion:function(){return ver(get(K_UI))},
+    checkUi:function(){var u=url();if(!u)return;
+      fetch(u+'?ui=1',{redirect:'follow'}).then(function(r){return r.json()}).then(function(j){
+        var h=j&&j.html||'';if(!h||h.indexOf('</html>')<0||h.length>3000000)return;
+        if(ver(h)>ver(get(K_UI))&&put(K_UI,h)&&window.__uiReady)window.__uiReady(ver(h));
+      }).catch(function(){})},
+    reloadUi:function(){location.reload()},
+    copy:function(t){try{navigator.clipboard.writeText(String(t))}catch(e){}},
+    share:function(name,text){
+      try{var f=new File([text],name,{type:'text/csv'});
+        if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:name}).catch(function(){});return}}catch(e){}
+      try{var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));a.download=name;document.body.appendChild(a);a.click();a.remove()}catch(e){}}
+  };
+  if('serviceWorker' in navigator){try{navigator.serviceWorker.register('sw.js').catch(function(){})}catch(e){}}
+}
+function build(html){
+  var inj=HEAD+'<script>('+bridge.toString()+')()<\/script>';
+  var m=/<head[^>]*>/i.exec(html);
+  return m?html.slice(0,m.index+m[0].length)+inj+html.slice(m.index+m[0].length):inj+html;
+}
+window.__shellBuild=build;
+function boot(html){document.open();document.write(build(html));document.close()}
+function fetchUi(u){return fetch(u+'?ui=1',{redirect:'follow'}).then(function(r){return r.json()}).then(function(j){
+  var h=j&&j.html||'';if(!h||h.indexOf('</html>')<0)throw new Error('noui');put(K_UI,h);return h})}
+function ask(msg){document.getElementById('box').hidden=false;if(msg)document.getElementById('err').textContent=msg}
+var $u=document.getElementById('u'),$go=document.getElementById('go');
+$go.onclick=function(){var u=$u.value.trim();
+  if(!okUrl(u)){document.getElementById('err').textContent='https://script.google.com/macros/s/…/exec 모양의 주소를 넣어 주세요.';return}
+  $go.disabled=true;$go.textContent='화면 받는 중…';
+  fetchUi(u).then(function(h){put(K_URL,u);boot(h)},function(){$go.disabled=false;$go.textContent='시작하기';
+    document.getElementById('err').textContent='화면을 못 받았어요. 주소와 인터넷 연결을 확인해 주세요.'})};
+window.__shellStart=function(){
+  var u=get(K_URL),cached=get(K_UI);
+  if(u&&cached){boot(cached);return}
+  if(u){fetchUi(u).then(boot,function(){ask('인터넷이 연결되면 다시 열어 주세요.')});return}
+  ask('');
+};
+if(!window.__SHELL_TEST)window.__shellStart();
+})();
+</script>
+</body>
+</html>
