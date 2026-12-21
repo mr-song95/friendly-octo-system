@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ismade</title>
-<meta name="ui-version" content="19">
+<meta name="ui-version" content="20">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 /* ===== tokens ===== */
@@ -795,10 +795,28 @@ function view(){let list=server.entries;
   if(AR)for(const op of pending){if(op.action==='pay'){AR.pays.unshift([op.date,op.cust,op.amount,'앱 입금 확인 · 보내는 중 · id:'+op.id]);const r=AR.rows.find(x=>x[0]===op.cust);if(r&&started()){r[4]+=op.amount;r[5]-=op.amount}}
     if(op.action==='unpay'){const p=AR.pays.find(x=>String(x[3]).includes('id:'+op.id));if(p){AR.pays.unshift([today(),p[1],-p[2],'앱 입금 취소 · 보내는 중 · id:'+op.id]);const r=AR.rows.find(x=>x[0]===p[1]);if(r&&started()){r[4]-=p[2];r[5]+=p[2]}}}}subMonth();netNote();renderAll()}
 let uiChecked=false;
-function apply(j){const first=!ME&&!!j.me;if(j.me){ME=j.me;S.by=ME.who;ls.set('field.by',ME.who)}if(j.people)PEOPLE=j.people;server={entries:j.entries||[],cfg:j.cfg||{},base:j.base||{},master:j.master||server.master,stock:j.stock||server.stock,orders:j.orders||server.orders,ar:j.ar||null,count:j.count||server.count};saveServer();loaded=true;view();
+function apply(j){const first=!ME&&!!j.me;if(j.me){ME=j.me;S.by=ME.who;ls.set('field.by',ME.who)}if(j.people)PEOPLE=j.people;server={entries:j.entries||[],cfg:j.cfg||{},base:j.base||{},master:j.master||server.master,stock:j.stock||server.stock,orders:j.orders||server.orders,ar:j.ar||null,count:j.count||server.count,tables:j.tables||server.tables,uiv:j.uiv||0,sv:j.server||0};saveServer();loaded=true;view();
   if(first)try{syncAlerts()}catch{}
-  if(!uiChecked&&window.Native&&Native.checkUi){uiChecked=true;try{Native.checkUi()}catch{}}return j}
-window.__uiReady=v=>{$('upd').hidden=false};
+  if(!uiChecked){uiChecked=true;checkUi()}else if(j.uiv&&j.uiv>myUiV())checkUi();return j}
+/* 새 화면 자동 적용: 받아 두었다가 입력 중이 아닐 때(또는 앱을 내렸다 다시 열 때) 바로 바꾼다. 모아 둔 입력·실사 숫자는 폰에 저장돼 있어 그대로 남는다. */
+let uiWant=0,uiAsked=0;
+const myUiV=()=>Number((document.querySelector('meta[name=ui-version]')||{}).content)||0;
+function checkUi(){const now=Date.now();if(now-uiAsked<60000)return;uiAsked=now;
+  try{if(window.Native&&Native.checkUi){Native.checkUi();return}}catch{}
+  if(GS()&&server.uiv>myUiV())window.__uiReady(server.uiv)}
+function uiBusy(){if(document.hidden)return false;const a=document.activeElement;
+  return saving||flushing||!!S.editId||String(S.qty||'')!==''||String(S.boxes||'')!==''||String(S.memo||'').trim()!==''||String(S.receiver||'').trim()!==''||!!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))||($('lock')&&!$('lock').hidden)}
+function keepState(){try{localStorage.setItem('field.state',JSON.stringify({type:S.type,dest:S.dest,code:S.code,sup:S.sup,mcode:S.mcode,tab:S.tab,ltype:S.ltype,lby:S.lby}));localStorage.setItem('field.resume',JSON.stringify({t:Date.now(),count:!!S.countOpen,cKind:S.cKind||''}))}catch{}}
+function applyUi(force){if(!uiWant||(!force&&uiBusy()))return;keepState();uiWant=0;
+  try{if(window.Native&&Native.reloadUi){Native.reloadUi();return}}catch{}
+  try{window.top.location.reload()}catch{try{location.reload()}catch{}}}
+window.__uiReady=v=>{if(v&&v<=myUiV())return;$('upd').hidden=false;let t=null;try{t=JSON.parse(localStorage.getItem('field.uitried')||'null')}catch{}
+  if(t&&t.v===v&&Date.now()-t.t<30*60*1000&&myUiV()<v)return; /* 바꿨는데도 옛 판이면 되풀이하지 않고 버튼만 */
+  try{localStorage.setItem('field.uitried',JSON.stringify({v,t:Date.now()}))}catch{}uiWant=v||1;applyUi()};
+setInterval(()=>applyUi(),5000);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)applyUi();else checkUi()});
+setInterval(()=>{if(!document.hidden&&!(server.sv>=3))checkUi()},20*60*1000);
+try{const r=JSON.parse(localStorage.getItem('field.resume')||'null');if(r&&Date.now()-r.t<10*60*1000&&r.count){S.countOpen=true;S.cKind=r.cKind||'mat'}localStorage.removeItem('field.resume')}catch{}
 function setNet(){const n=pending.length;const el=$('net');let st,t;
   if(n&&!online){st='off';t=`폰에 ${n}건`}else if(n){st='wait';t='보내는 중'}else if(!online){st='off';t='연결 안 됨'}else if(loaded){st='ok';t='연결됨'}else{st='wait';t='연결 중'}
   if(noUrl()){st='off';t=n?`폰에 ${n}건`:'주소 없음'}
@@ -819,8 +837,9 @@ function subMonth(){entries=rows.filter(e=>e.month===S.month)}
 let flushing=false;
 async function flush(){if(flushing||!pending.length)return;flushing=true;
   try{while(pending.length){const op=pending[0];const j=await api.call('POST',op);srvSeq++;pending.shift();savePending();
-      server={entries:j.entries||[],cfg:j.cfg||{},base:j.base||{},master:j.master||server.master,stock:j.stock||server.stock,orders:j.orders||server.orders,ar:j.ar||null,count:j.count||server.count};saveServer();loaded=true;online=true;if(op.action==='countSave')countAck(op)}}
+      server={entries:j.entries||[],cfg:j.cfg||{},base:j.base||{},master:j.master||server.master,stock:j.stock||server.stock,orders:j.orders||server.orders,ar:j.ar||null,count:j.count||server.count,tables:j.tables||server.tables,uiv:j.uiv||0,sv:j.server||0};saveServer();loaded=true;online=true;if(op.action==='countSave')countAck(op)}}
   catch(e){if(lockFor(e)){flushing=false;view();return}const m=e&&e.message;
+    if(pending[0]&&pending[0].action==='tableAdd'&&online!==false&&!/^(timeout|net)$/.test(m||'')&&!/^(java|Unable|Failed|connect)/i.test(m||'')){const op=pending.shift();savePending();flushing=false;toast('장부가 받지 않았어요: '+String(m||'').replace(/^Error: /,''));view();if(pending.length)return flush();return}
     if(/^count/.test(pending[0]&&pending[0].action||'')&&/unknown action/.test(m||'')){CN.old=true;countUnsend(pending[0]);pending.shift();savePending();flushing=false;view();if(pending.length)return flush();return}online=!(m==='timeout'||m==='net'||/^(java|Unable|Failed|connect)/i.test(m||''));if(!online||m==='noapp'||m==='nourl'){flushing=false;view();netErr(e);return}
     /* 장부가 거절한 줄: 폰에 남겨 두고 알림 */flushing=false;view();netErr(e);return}
   flushing=false;view()}
@@ -1048,7 +1067,7 @@ $$('[data-alert]').forEach(i=>i.addEventListener('change',()=>{const k=$$('[data
 syncAlerts();
 $('s-url').value=window.Native?Native.getUrl():'';
 $('saveUrl').onclick=()=>{if(!window.Native)return;Native.setUrl($('s-url').value.trim());toast('저장 주소를 바꿨어요');if(!PIN)showLock('pin');else refresh()};
-$('updBtn').onclick=()=>{try{localStorage.setItem('field.state',JSON.stringify({type:S.type,dest:S.dest,code:S.code,sup:S.sup,mcode:S.mcode,tab:S.tab}))}catch{}Native.reloadUi()};
+$('updBtn').onclick=()=>{uiWant=uiWant||1;applyUi(true)};
 if(!S.sup)S.sup='YS';
 setTab(S.tab||'in');view();banner(loaded?'':'장부에 연결하는 중이에요…');if(!PIN&&canSaveApp()&&!noUrl())showLock('pin');refresh();
 setInterval(()=>{if(!document.hidden&&!saving)refresh()},30000);

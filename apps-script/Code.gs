@@ -1,5 +1,7 @@
 // 아이에스메이드 현장 입력 앱 저장용 스크립트 (3판)
 // - 3판: 재고 실사 한꺼번에 입력('실사' 탭에 모아 두기) + 실사 마감(기초재고·시작일, 다시 셀 때는 조정 줄)
+// - 3판: '규칙' 탭으로 여는 범용 읽기·쓰기. 앞으로 새 표 보기·새 입력은 '규칙' 탭에 한 줄 넣고 화면만 바꾸면 되고,
+//        이 스크립트는 다시 배포하지 않아도 된다. 쓰기는 덧붙이기만(장부 규칙: 지우지 않기), 수식(=)은 못 넣는다.
 // - 앱 기록: 'is 현장 입력 장부'의 '장부' 탭 (수정·삭제용 원본)
 // - 같은 내용을 '아이에스메이드 현장 장부'의 생산·출고·입고·조정 탭에 한 줄씩 넣는다
 //   → 장부의 재고현황·자재현황 수식이 BOM대로 자재를 자동으로 뺀다
@@ -139,6 +141,9 @@ function readAll_(me) {
     try { o.stock = stock_(); } catch (e) { o.stockError = String(e); }
     try { o.orders = orders_(); } catch (e) { o.ordersError = String(e); }
     try { o.count = countView_(); } catch (e) { o.countError = String(e); }
+    o.tables = tables_(me);
+    try { o.uiv = uiVer_(); } catch (e) {}
+    o.server = 3;
   }
   return o;
 }
@@ -210,6 +215,102 @@ function mirror_(e, sign) {
     put_(L.getSheetByName('조정'), [d, e.code, sign * adj, (sign < 0 ? '앱 자재 확인 취소' : '앱 자재 확인 ' + e.qty + (e.unit || '')) + ' · ' + e.by + ' · id:' + e.id]);
   }
   return e;
+}
+
+/* ---------- '규칙' 탭: 범용 읽기·쓰기 ---------- */
+// 한 줄 = 앱이 쓸 수 있는 표 하나. 읽기·쓰기 칸: none(못 함) / all(번호 있는 사람 모두) / money(지훈님·아버님) / admin(지훈님)
+// 책: ledger(아이에스메이드 현장 장부) 또는 app(is 현장 입력 장부). 방식: append(밑에 덧붙이기) / upsert(키가 같으면 바꾸기, app 책만)
+// 열: 'A:M'처럼. 입력자·시각·id 열: 서버가 채우는 칸(글자 하나, 비우면 안 씀). 키 열: upsert 때 같은 줄을 찾는 칸('A,C').
+// 수식 복사 열: 덧붙인 줄에 바로 윗줄 수식을 복사할 칸('H:K'). 자동: Y면 앱이 읽을 때마다 같이 보냄.
+const RULE_HEAD = ['이름', '책', '탭', '읽기', '쓰기', '방식', '열', '입력자 열', '시각 열', 'id 열', '키 열', '수식 복사 열', '자동', '메모'];
+function rules_() {
+  const b = book_();
+  let sh = b.getSheetByName('규칙');
+  if (!sh) {
+    sh = b.insertSheet('규칙');
+    sh.getRange(1, 1, 2, RULE_HEAD.length).setValues([RULE_HEAD,
+      ['재고 조정', 'ledger', '조정', 'all', 'none', 'append', 'A:D', '', '', 'D', '', '', 'N', '예시. 쓰기를 all로 바꾸면 앱에서 조정 줄을 넣을 수 있어요']]);
+    sh.setFrozenRows(1);
+  }
+  return sh.getDataRange().getValues().slice(1).filter(r => r[0]).map(r => ({
+    name: String(r[0]).trim(), book: String(r[1]).trim() === 'app' ? 'app' : 'ledger', tab: String(r[2]).trim(),
+    read: String(r[3] || 'none').trim(), write: String(r[4] || 'none').trim(), mode: String(r[5] || 'append').trim() === 'upsert' ? 'upsert' : 'append',
+    cols: String(r[6] || '').trim().toUpperCase(), byCol: String(r[7] || '').trim().toUpperCase(), atCol: String(r[8] || '').trim().toUpperCase(),
+    idCol: String(r[9] || '').trim().toUpperCase(), keyCols: String(r[10] || '').trim().toUpperCase(), fCols: String(r[11] || '').trim().toUpperCase(),
+    auto: /^(y|yes|예|o)$/i.test(String(r[12] || '').trim()) }));
+}
+const colN_ = c => { let n = 0; String(c).replace(/[^A-Z]/g, '').split('').forEach(ch => n = n * 26 + ch.charCodeAt(0) - 64); return n; };
+const lvl_ = me => !me ? 0 : me.role === 'admin' ? 3 : me.role === 'full' ? 2 : 1;
+const may_ = (need, me) => ({ all: 1, money: 2, admin: 3 })[need] ? lvl_(me) >= ({ all: 1, money: 2, admin: 3 })[need] : false;
+function ruleOf_(name) { const r = rules_().find(x => x.name === String(name || '')); if (!r) throw new Error('규칙 없음: ' + name); return r; }
+function ruleSheet_(r) { const sh = (r.book === 'app' ? book_() : ledger_()).getSheetByName(r.tab); if (!sh) throw new Error('탭 없음: ' + r.tab); return sh; }
+function span_(r) { const m = /^([A-Z]+):([A-Z]+)$/.exec(r.cols); return m ? [colN_(m[1]), colN_(m[2]) - colN_(m[1]) + 1] : [1, 26]; }
+function cellOut_(v) { return v instanceof Date ? (Utilities.formatDate(v, 'Asia/Seoul', 'HHmm') === '0000' ? day_(v) : v.toISOString()) : v; }
+function tableRead_(r, me) {
+  if (!may_(r.read, me)) throw new Error('권한이 없어요');
+  const sh = ruleSheet_(r);
+  const [c0, w] = span_(r);
+  const last = Math.min(sh.getLastRow(), 5000);
+  if (last < 1) return { name: r.name, head: [], rows: [] };
+  const v = sh.getRange(1, c0, last, w).getValues().map(row => row.map(cellOut_));
+  return { name: r.name, head: v[0], rows: v.slice(1).filter(x => x.some(y => y !== '' && y !== null)) };
+}
+function tables_(me) { const o = {}; try { rules_().filter(r => r.auto && may_(r.read, me)).forEach(r => { try { o[r.name] = tableRead_(r, me); } catch (e) { o[r.name] = { error: String(e) }; } }); } catch (e) {} return o; }
+function tableWrite_(b, me) {
+  const r = ruleOf_(b.name);
+  if (!may_(r.write, me)) throw new Error('권한이 없어요');
+  if (r.mode === 'upsert' && r.book !== 'app') throw new Error('장부에는 덧붙이기만 돼요');
+  const rows = Array.isArray(b.rows) ? b.rows : [];
+  if (!rows.length || rows.length > 500) throw new Error('줄 수가 이상해요');
+  const id = String(b.id || '').replace(/[^\w-]/g, '').slice(0, 40);
+  if (!id) throw new Error('id가 없어요');
+  const sh = ruleSheet_(r);
+  const [c0, w] = span_(r);
+  const rel = c => c ? colN_(c) - c0 : -1;
+  const iBy = rel(r.byCol), iAt = rel(r.atCol), iId = rel(r.idCol);
+  const clean = rows.map((row, k) => {
+    if (!Array.isArray(row) || row.length > w) throw new Error('칸 수가 이상해요');
+    const out = new Array(w).fill('');
+    row.forEach((x, j) => {
+      if (x === null || x === undefined) return;
+      if (typeof x === 'string') { if (/^\s*=/.test(x)) throw new Error('수식은 넣을 수 없어요'); out[j] = x.slice(0, 2000); }
+      else if (typeof x === 'number' && isFinite(x)) out[j] = x;
+      else if (typeof x === 'boolean') out[j] = x;
+    });
+    if (iBy >= 0 && iBy < w) out[iBy] = me.who;
+    if (iAt >= 0 && iAt < w) out[iAt] = new Date().toISOString();
+    if (iId >= 0 && iId < w) out[iId] = [String(out[iId] || ''), me.who, 'id:' + id + '#' + k].filter(Boolean).join(' · ');
+    return out;
+  });
+  const last = sh.getLastRow();
+  if (iId >= 0 && last >= 2) {
+    const ids = sh.getRange(2, c0 + iId, last - 1, 1).getValues();
+    if (ids.some(x => String(x[0]).indexOf('id:' + id + '#') >= 0)) return; // 이미 넣은 묶음 (두 번 보내도 한 번만)
+  }
+  if (r.mode === 'upsert') {
+    const keys = r.keyCols.split(',').map(c => rel(c.trim())).filter(i => i >= 0 && i < w);
+    if (!keys.length) throw new Error('키 열이 없어요');
+    const cur = last >= 2 ? sh.getRange(2, c0, last - 1, w).getValues() : [];
+    const kOf = row => keys.map(i => String(cellOut_(row[i]))).join('|');
+    const at = new Map(cur.map((row, i) => [kOf(row), i + 2]));
+    clean.forEach(row => { const n = at.get(kOf(row)); if (n) sh.getRange(n, c0, 1, w).setValues([row]); else { const r2 = sh.getLastRow() + 1; sh.getRange(r2, c0, 1, w).setValues([row]); at.set(kOf(row), r2); } });
+    return;
+  }
+  const r0 = lastDataRow_(sh) + 1;
+  sh.getRange(r0, c0, clean.length, w).setValues(clean);
+  const fm = /^([A-Z]+):([A-Z]+)$/.exec(r.fCols);
+  if (fm && r0 > 2) {
+    const f0 = colN_(fm[1]), fw = colN_(fm[2]) - f0 + 1;
+    for (let k = 0; k < clean.length; k++) sh.getRange(r0 - 1, f0, 1, fw).copyTo(sh.getRange(r0 + k, f0, 1, fw));
+  }
+}
+function uiVer_() {
+  const c = CacheService.getScriptCache();
+  const hit = c.get('uiv');
+  if (hit) return Number(hit);
+  const v = readUi_().version || 0;
+  try { c.put('uiv', String(v), 300); } catch (e) {}
+  return v;
 }
 
 /* ---------- 재고 실사 ---------- */
@@ -486,6 +587,7 @@ function handlePost_(contents) {
   if (me.setup) return out_({ ok: false, error: 'setup' });
   if (b.action === 'read') return out_(readAll_(me));
   if (b.action === 'alerts') return out_(alerts_(b.kinds, me));
+  if (b.action === 'table') { try { const o = readAll_(me); o.table = tableRead_(ruleOf_(b.name), me); return out_(o); } catch (e) { return out_({ ok: false, error: String(e.message || e) }); } }
   if ((b.action === 'config' || b.action === 'pay' || b.action === 'unpay' || b.action === 'arbase' || b.action === 'countDone') && !money_(me)) return out_({ ok: false, error: '권한이 없어요' });
   if (b.row) b.row.by = me.who;   // 입력자는 번호로 정해진다
   if (b.action === 'photo') b.by = me.who;
@@ -528,6 +630,8 @@ function handlePost_(contents) {
       countSave_(b, me);
     } else if (b.action === 'countDone') {
       countFinish_(b, me);
+    } else if (b.action === 'tableAdd') {
+      tableWrite_(b, me);
     } else if (b.action === 'config') {
       const cs = book_().getSheetByName('설정');
       cs.getRange('A2:B3').setValues([['main', JSON.stringify(b.main || {})], ['base', JSON.stringify(b.base || {})]]);
