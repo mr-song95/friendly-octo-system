@@ -99,6 +99,13 @@ public class MainActivity extends Activity {
         });
         setContentView(root);
         loadUi();
+        // 21판: 알림 권한은 처음부터 묻고(안드로이드 13+), 켜 둔 알림은 앱을 닫아도 1분마다 확인
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED
+                && !prefs.getBoolean("askedNotif", false)) {
+            prefs.edit().putBoolean("askedNotif", true).apply();
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, PERM + 1);
+        }
+        AlertService.start(this);
     }
 
     static final int PICK = 41, PERM = 42;
@@ -283,12 +290,53 @@ public class MainActivity extends Activity {
             final boolean on = !kinds.isEmpty();
             if (kinds.contains("mail") && !before.contains("mail")) prefs.edit().putBoolean("seeded", false).apply();
             AlertJob.schedule(MainActivity.this, on);
+            if (on) AlertService.start(MainActivity.this); else AlertService.stop(MainActivity.this);
             if (on && Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 runOnUiThread(() -> requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, PERM + 1));
             }
             if (on) new Thread(() -> { try { AlertJob.check(MainActivity.this); } catch (Exception ignored) { } }).start();
         }
 
+        /** 21판: 이 폰 알림 상태 (권한·마지막 확인·오류) */
+        @JavascriptInterface
+        public String alertState() {
+            try {
+                JSONObject o = new JSONObject();
+                boolean perm = Build.VERSION.SDK_INT < 33 || checkSelfPermission("android.permission.POST_NOTIFICATIONS") == android.content.pm.PackageManager.PERMISSION_GRANTED;
+                android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                o.put("perm", perm && (nm == null || nm.areNotificationsEnabled()));
+                o.put("kinds", prefs.getString("alertKinds", ""));
+                o.put("pollAt", prefs.getLong("alertPollAt", 0));
+                o.put("err", prefs.getString("alertErr", ""));
+                android.os.PowerManager pm = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+                o.put("battery", pm == null || pm.isIgnoringBatteryOptimizations(getPackageName()));
+                return o.toString();
+            } catch (Exception e) { return "{}"; }
+        }
+        /** 21판: 이 폰에 바로 시험 알림 한 개 (권한이 없으면 먼저 묻는다) */
+        @JavascriptInterface
+        public void testNotify() {
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread(() -> requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, PERM + 1));
+                return;
+            }
+            AlertJob.notify(MainActivity.this, "local-test-" + System.currentTimeMillis(), "ismade 시험 알림", "이 알림이 보이면 폰 알림이 잘 와요");
+        }
+        /** 21판: 알림 설정 화면 열기 (권한을 거절했을 때) */
+        @JavascriptInterface
+        public void openNotifSettings() {
+            runOnUiThread(() -> { try {
+                Intent i = new Intent("android.settings.APP_NOTIFICATION_SETTINGS").putExtra("android.provider.extra.APP_PACKAGE", getPackageName());
+                startActivity(i);
+            } catch (Exception ignored) { } });
+        }
+        /** 21판: 배터리 절약이 알림 확인을 멈추지 않게 예외 요청 */
+        @JavascriptInterface
+        public void askBattery() {
+            runOnUiThread(() -> { try {
+                startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
+            } catch (Exception ignored) { } });
+        }
         @JavascriptInterface
         public boolean insetsOk() { return true; } // 화면이 상태바 여백을 따로 안 넣게 알려 준다
         @JavascriptInterface

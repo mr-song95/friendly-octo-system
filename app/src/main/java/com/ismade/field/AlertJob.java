@@ -66,7 +66,11 @@ public class AlertJob extends JobService {
         String pin = p.getString("pin", "");
         if (pin.isEmpty()) return;
         String q = url + (url.contains("?") ? "&" : "?") + "alerts=1&kinds=" + URLEncoder.encode(kinds, "UTF-8") + "&pin=" + URLEncoder.encode(pin, "UTF-8");
-        JSONObject j = new JSONObject(MainActivity.http(q, null));
+        JSONObject j;
+        try { j = new JSONObject(MainActivity.http(q, null)); }
+        catch (Exception e) { p.edit().putString("alertErr", "확인 실패: " + e.getMessage()).apply(); throw e; }
+        if (!j.optBoolean("ok", true)) { p.edit().putString("alertErr", "서버: " + j.optString("error")).apply(); return; }
+        p.edit().putLong("alertPollAt", System.currentTimeMillis()).remove("alertErr").apply();
         JSONArray a = j.optJSONArray("alerts");
         if (a == null) return;
         LinkedHashSet<String> seen = new LinkedHashSet<>(Arrays.asList(p.getString("seen", "").split("\n")));
