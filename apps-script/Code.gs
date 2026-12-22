@@ -860,6 +860,11 @@ function handlePost_(contents) {
       const o = readAll_(me); o.read = Object.assign({}, r); delete o.read.row; return out_(o);
     } catch (e) { return out_({ ok: false, error: String(e.message || e) }); }
   }
+  if (b.action === 'photoDel') { // 16판: 올린 사진 지우기 (먼저 몇 줄이 같이 취소되는지 보여 주고, go일 때만 지움)
+    const lock = LockService.getScriptLock();
+    try { lock.waitLock(25000); const r = photoDel_(b, me); if (!b.go) return out_(r); SpreadsheetApp.flush(); const o = readAll_(me); o.del = r; if (money_(me)) o.sends = sendList_(); return out_(o); }
+    catch (e) { return out_({ ok: false, error: String(e.message || e) }); } finally { lock.releaseLock(); }
+  }
   if (b.action === 'fileView') { try { return out_(fileView_(b, me)); } catch (e) { return out_({ ok: false, error: String(e.message || e) }); } }
   if ((b.action === 'config' || b.action === 'pay' || b.action === 'unpay' || b.action === 'arbase' || b.action === 'countDone') && !money_(me)) return out_({ ok: false, error: '권한이 없어요' });
   if (b.row) b.row.by = me.who;   // 입력자는 번호로 정해진다
@@ -950,7 +955,7 @@ const SEND_HEAD = ['id', '사진 id', '파일 ID', '올린 때', '상태', '명�
 const SEND_TO = 'ddco@ddco.kr';
 const SEND_FROM = 'inthehome95@gmail.com';
 const AI_MODEL = 'claude-opus-5-6';
-const OLD_CODE = { 'BE-H': 'E-H', 'BC-H-25': 'C-H-25', 'GC-F-2': 'GC-FW-2', 'GE-F': 'GE-FW', 'GE-C': 'GE-CW', 'BC-F-4': 'BC-FW-4', 'BC-C-5': 'GC-CW-5', 'BC-F-5': 'GC-FW-5', 'C-L-EM': 'E-L-24', 'C-L-24': 'E-L-24', 'C-XL-EM': 'E-XL-24', 'C-XL-24': 'E-XL-24' };
+const OLD_CODE = { 'BE-H': 'E-H', 'BC-H-25': 'C-H-25', 'GC-F-2': 'GC-FW-2', 'GC-C-2': 'GC-CW-2', 'GE-F': 'GE-FW', 'GE-C': 'GE-CW', 'BC-F-4': 'BC-FW-4', 'BC-C-5': 'GC-CW-5', 'BC-F-5': 'GC-FW-5', 'C-L-EM': 'E-L-24', 'C-L-24': 'E-L-24', 'C-XL-EM': 'E-XL-24', 'C-XL-24': 'E-XL-24' };
 const newCode_ = c => { const k = String(c || '').trim().toUpperCase().replace(/\s+/g, ''); return OLD_CODE[k] || k; };
 
 function sendSheet_() {
@@ -1233,7 +1238,7 @@ function slipSkip_(b, me) {
 /** 화면용: 최근 3일 줄 (돈 보는 사람만) */
 function sendList_() {
   const since = Date.now() - 3 * 86400000;
-  return sendRows_().filter(s => Date.parse(s.at) >= since).map(s => { const o = Object.assign({}, s); delete o.row;
+  return sendRows_().filter(s => Date.parse(s.at) >= since && s.status !== '지움').map(s => { const o = Object.assign({}, s); delete o.row;
     if (!/보냄|안 보냄|해당 없음/.test(o.status) && !(o.check && o.check.file)) { try { o.check = Object.assign({}, o.check, { file: slipFile_(o) }); } catch (e) {} }
     return o; }).reverse().slice(0, 20);
 }
@@ -1560,7 +1565,7 @@ function readPhoto_(b, me) {
 /** 화면용: 최근 2일 (사람마다 볼 수 있는 것만) */
 function readList_(me) {
   const since = Date.now() - 2 * 86400000;
-  return readRows_().filter(r => Date.parse(r.at) >= since && r.status !== '해당 없음' && readMay_(r, me) && (me.role !== 'online' || r.kind === 'onl'))
+  return readRows_().filter(r => Date.parse(r.at) >= since && r.status !== '해당 없음' && r.status !== '지움' && readMay_(r, me) && (me.role !== 'online' || r.kind === 'onl'))
     .map(r => { const o = Object.assign({}, r); delete o.row; if (!money_(me)) o.lines = o.lines.map(l => { const x = Object.assign({}, l); delete x.price; delete x.amount; return x; }); return o; }).reverse().slice(0, 30);
 }
 function readAlerts_(me) {
@@ -1632,3 +1637,42 @@ function readDry(fileId, kind) {
 }
 /** 편집기 점검: 12/18 생산 일보 스캔(PDF)으로 읽기만 해 본다 */
 function readDryProd() { return readDry('1bE_soPQgCqQHqJJlhmJmJgcy8gODBMN6', 'prod'); }
+
+
+/* ---------- 16판: 올린 사진 지우기 ----------
+ * 누가: 지훈님·아버님(돈 보는 분)과 사진을 올린 본인만.
+ * 무엇: 장부의 사진 줄 + 그 사진으로 장부에 들어간 줄(입고·생산·출고)을 취소 줄로 되돌리고, 드라이브 파일은 휴지통으로(영구 삭제 아님).
+ * 막음: 이미 대동에 보낸 출고명세표 사진은 지우지 않는다.
+ * b.go가 없으면 지우지 않고 무엇이 같이 취소되는지만 알려 준다(화면이 '정말 지울까요?'에 보여 줌). */
+function photoDel_(b, me) {
+  const id = String(b.id || ''); if (!id) throw new Error('사진 id가 없어요');
+  const sh = book_().getSheetByName('장부');
+  let n = findRow_(sh, id), e = null, fid = '', rr = null;
+  if (n > 0) { e = objOf_(sh.getRange(n, 1, 1, COLS.length).getValues()[0]); if (e.type !== 'photo') throw new Error('사진 줄이 아니에요'); fid = fileIdOf_(e.photo); }
+  else { rr = readFind_(id); if (!rr) throw new Error('사진을 찾지 못했어요'); if (rr.status === '지움') throw new Error('이미 지운 사진이에요'); fid = rr.fileId; }
+  const reads = readRows_().filter(r => (fid && r.fileId === fid) || (r.photoId && r.photoId === id));
+  if (reads.some(r => r.kind === 'onl')) throw new Error('온라인 출고 파일은 여기서 지울 수 없어요');
+  if (!rr) rr = reads[0] || null;
+  const by = e ? e.by : (rr ? rr.by : '');
+  if (!money_(me) && !(by && by === me.who)) throw new Error('지훈님·아버님이나 사진을 올린 분만 지울 수 있어요');
+  const sends = sendRows_().filter(x => (fid && x.fileId === fid) || (x.photoId && x.photoId === id));
+  if (sends.some(x => /보냄/.test(x.status) && x.status !== '안 보냄')) throw new Error('이미 대동에 보낸 출고명세표라 지울 수 없어요. 틀렸으면 장부에서 그 줄을 고쳐 주세요');
+  if (sends.some(x => /보내는 중/.test(x.status))) throw new Error('지금 대동에 보내는 중이라 지울 수 없어요');
+  const all = sh.getDataRange().getValues();
+  const linked = [];
+  for (let i = 1; i < all.length; i++) {
+    const o = objOf_(all[i]); if (!o.id || o.type === 'photo') continue;
+    if ((fid && String(o.photo || '').indexOf(fid) >= 0) || reads.some(r => o.id.indexOf('R' + r.id + 'x') === 0)) linked.push({ row: i + 1, e: o });
+  }
+  const lines = linked.map(x => ({ type: x.e.type, code: x.e.code, qty: Number(x.e.qty) || 0, date: x.e.date }));
+  const info = { ok: true, id: id, name: e ? (e.name || '사진') : (rr ? rr.name : '사진'), lines: lines, count: lines.length, sent: false, trash: !!fid };
+  if (!b.go) return info;
+  linked.sort((a, c) => c.row - a.row).forEach(x => { mirror_(x.e, -1); sh.deleteRow(x.row); });
+  if (e) { const m = findRow_(sh, id); if (m > 0) sh.deleteRow(m); }
+  const memo = me.who + '가 ' + seoul_(new Date(), 'M/d HH:mm') + ' 앱에서 사진 지움' + (lines.length ? ' · 장부 ' + lines.length + '줄 취소' : '');
+  reads.forEach(r => { readSet_(r, { status: '지움', memo: (r.memo ? r.memo + ' / ' : '') + memo }); try { inboxMark_(r, 0, '지움', memo); } catch (x) {} });
+  sends.forEach(x => sendSet_(x, { status: '지움', memo: (x.memo ? x.memo + ' / ' : '') + memo }));
+  let trashed = false, note = '';
+  if (fid) { try { DriveApp.getFileById(fid).setTrashed(true); trashed = true; } catch (x) { note = '드라이브 파일은 다른 분 것이라 휴지통으로 못 옮겼어요(앱에서는 지워짐)'; } }
+  return Object.assign(info, { done: true, trashed: trashed, note: note });
+}

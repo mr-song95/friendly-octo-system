@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ismade</title>
-<meta name="ui-version" content="45">
+<meta name="ui-version" content="46">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 /* ===== tokens ===== */
@@ -265,7 +265,7 @@ nav.tabs i{position:absolute;top:6px;left:calc(50% + 8px);background:var(--red);
 .ent .q{text-align:right;font-weight:800;font-size:18px;white-space:nowrap}
 .ent .act{display:flex;gap:6px;margin-top:6px;justify-content:flex-end}
 .ent .act button{min-height:34px;padding:0 10px;border-radius:8px;border:1px solid var(--line2);background:var(--surface);font-size:13px;font-weight:700;color:var(--sub)}
-.ent .act button.warn{border-color:var(--red);color:var(--red);background:var(--red-soft)}
+.ent .act button.warn{border-color:var(--red);color:var(--red);background:var(--red-soft)}.sbtns button.warn{border-color:var(--red);color:var(--red);background:var(--red-soft)}
 .empty{color:var(--sub);text-align:center;padding:24px 8px;font-size:15px}
 
 /* ===== stock ===== */
@@ -789,7 +789,7 @@ function entryRow(e,withAct){const u=e.unit||'개';const itemT=e.type==='out'||e
 const meWho=()=>(ME&&ME.who)||S.by||'';
 const photoCan=p=>money()||p.mat==='prod'||(!!p.by&&p.by===meWho());
 const photosOf=e=>rows.filter(p=>p.type==='photo'&&p.photo&&p.date===e.date&&p.mat===e.type).sort((a,b)=>(a.at||'').localeCompare(b.at||''));
-function photoBtn(e){if(e.type==='photo'){if(!e.photo)return'';return photoCan(e)?`<button class="pvb" data-pv="${esc(e.id)}">사진 보기</button>`:'<button class="pvb" disabled title="단가가 있는 전표라 지훈님·아버님만 봐요">돈 보는 분만</button>'}
+function photoBtn(e){if(e.type==='photo'){if(!e.photo)return'';return (photoCan(e)?`<button class="pvb" data-pv="${esc(e.id)}">사진 보기</button>`:'<button class="pvb" disabled title="단가가 있는 전표라 지훈님·아버님만 봐요">돈 보는 분만</button>')+pdelBtn(e.id,e.by)}
   if(!['out','in','prod'].includes(e.type))return'';const ps=photosOf(e).filter(photoCan);return ps.length?`<button class="pvb" data-pvd="${esc(e.date+'|'+e.type)}">전표${ps.length>1?' '+ps.length:''}</button>`:''}
 /* 자재로 만들 수 있는 대수: 부품표(BOM) 기준, 제품마다 가장 모자란 자재가 정함 */
 const BOMC={rows:null,at:'',busy:false,err:''};
@@ -1276,6 +1276,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b
   if(b.dataset.role){setRole(b.dataset.role,b.dataset.to);return}
   if(b.dataset.setpin){const i=document.querySelector(`[data-pinfor="${CSS.escape(b.dataset.setpin)}"]`);setPinFor(b.dataset.setpin,i?i.value.trim():'');return}
   if(b.dataset.edit){loadEdit(b.dataset.edit);return}
+  if(b.dataset.pdel){pdel(b.dataset.pdel);return}
   if(b.dataset.del){del(b.dataset.del);return}
   if(b.dataset.copycust!==undefined){const c=settleData()[+b.dataset.copycust];if(!c)return;
     const t=c.rows.map(r=>({품목코드:r.code,품목명:r.name,수량:r.qty,박스:r.boxes||'',단가:r.price??'',금액:r.amt??''}));
@@ -1465,8 +1466,31 @@ function renderReads(){const c=$('readCard');if(!c)return;const now=Date.now();
     if(st==='못 읽음')h+=`<button class="ghost" data-rread="${id}">다시 읽기</button>`;
     if(edit||st==='못 읽음')h+=`<button class="ghost" data-rskip="${id}">${RARM[r.id]==='skip'?'한 번 더 누르면 안 넣어요':'넣지 않기'}</button>`;
     if(st==='넣음'||st==='이미 있음')h+=`<button class="ghost" data-rok="${id}|${esc(st)}">확인했어요</button>`;
+    if(r.kind!=='onl')h+=pdelBtn(r.id,r.by,'ghost');
     return h+'</div></div>'}).join('');
   list.filter(r=>r.status==='읽는 중'&&!RKICK[r.id]&&!RKICK[r.photoId]&&now-Date.parse(r.at||0)>15000).forEach(r=>readKick(r.id))}
+/* 16판: 올린 사진 지우기. 첫 번째 누름에 서버에서 같이 취소될 장부 줄 수를 받아 '정말 지울까요?'로 바뀌고, 8초 안에 한 번 더 누르면 지운다.
+   지훈님·아버님과 올린 본인만 보인다. 이미 대동에 보낸 출고명세표는 서버가 막는다. 드라이브는 휴지통으로만. */
+const PDEL={};
+function pdelCan(by){return money()||(!!by&&by===meWho())}
+function pdelBtn(id,by,cls){if(!pdelCan(by))return'';const st=PDEL[id]||{};const c=cls||'pvb';
+  if(st.s==='load')return`<button class="${c}" disabled><span class="rspin"></span>확인 중</button>`;
+  if(st.s==='go')return`<button class="${c}" disabled><span class="rspin"></span>지우는 중</button>`;
+  if(st.s==='arm'){const n=st.info&&st.info.count||0;return`<button class="${c} warn" data-pdel="${esc(id)}">정말 지울까요?${n?` (장부 ${n}줄 같이 취소)`:''}</button>`}
+  return`<button class="${c}" data-pdel="${esc(id)}">사진 지우기</button>`}
+function pdelRender(){try{renderAll()}catch{}try{renderReads()}catch{}}
+async function pdel(id){const st=PDEL[id]||{};if(st.s==='load'||st.s==='go')return;
+  if(!navigator.onLine){toast('사진 지우기는 인터넷이 될 때 할 수 있어요');return}
+  if(st.s!=='arm'){PDEL[id]={s:'load'};pdelRender();
+    try{const info=await api.call('POST',{action:'photoDel',id});PDEL[id]={s:'arm',info};pdelRender();
+      const ln=(info.lines||[]).map(l=>(TYPES[l.type]||l.type)+' '+(l.code||'')+' '+fmt(l.qty)).slice(0,4).join(', ');
+      toast(info.count?`지우면 장부 ${info.count}줄(${ln}${info.count>4?' 등':''})도 같이 취소돼요. 한 번 더 누르면 지워요`:'한 번 더 누르면 지워요. 장부에 들어간 줄은 없어요');
+      setTimeout(()=>{if(PDEL[id]&&PDEL[id].s==='arm'){delete PDEL[id];pdelRender()}},8000)}
+    catch(e){delete PDEL[id];pdelRender();toast(String(e&&e.message||e).replace(/^Error: /,''))}return}
+  PDEL[id]={s:'go',info:st.info};pdelRender();
+  try{const j=await api.call('POST',{action:'photoDel',id,go:true});delete PDEL[id];readApplyJ(j);sendApply(j);if(j&&j.reads){READS=j.reads}pdelRender();
+    const d=j&&j.del||{};toast('사진을 지웠어요'+(d.count?` · 장부 ${d.count}줄 취소`:'')+(d.trashed?' · 드라이브는 휴지통으로':'')+(d.note?' · '+d.note:''))}
+  catch(e){delete PDEL[id];pdelRender();toast(String(e&&e.message||e).replace(/^Error: /,''))}}
 function readLinesFrom(id){const r=READS.find(x=>x.id===id);if(!r)return null;const lines=r.lines.map(l=>({code:l.code,name:l.name,qty:l.qty}));
   $$('[data-rc]').forEach(x=>{const [rid,i]=x.dataset.rc.split('|');if(rid===id)lines[+i].code=x.value});
   $$('[data-rq]').forEach(x=>{const [rid,i]=x.dataset.rq.split('|');if(rid===id){const v=x.value.trim();lines[+i].qty=v===''?null:Number(v.replace(/[^\d]/g,''))}});return lines}
@@ -1490,6 +1514,7 @@ async function pvShowRead(id){const rid=id.slice(2),body=$('pvBody');$('pvPrev')
     body.innerHTML=j.data?`<img id="pvImg" alt="올린 사진" src="data:${esc(j.mime)};base64,${j.data}">`:`<p>${esc(j.note||'')}</p>`}
   catch(e){if(PV.ids[PV.i]!==id)return;body.innerHTML=`<p>${esc(String(e&&e.message||e))}</p>`}}
 $('readCard').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.pdel){pdel(d.pdel);return}
   if(d.rphoto)pvOpen(['r:'+d.rphoto],0);else if(d.redit)readAct('edit',d.redit);else if(d.rforce)readAct('force',d.rforce);else if(d.rskip)readAct('skip',d.rskip);else if(d.rread)readAct('read',d.rread);
   else if(d.rok){RHIDE.add(d.rok);ls.set('field.rhide',JSON.stringify([...RHIDE].slice(-200)));renderReads()}});
 /* 앱이 열려 있는 동안 1분마다 폰 알림을 한 번 더 확인(닫혀 있으면 안드로이드가 15분마다) */
