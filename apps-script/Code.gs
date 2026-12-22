@@ -1,4 +1,4 @@
-// 아이에스메이드 현장 입력 앱 저장용 스크립트 (10판)
+// 아이에스메이드 현장 입력 앱 저장용 스크립트 (11판)
 // - 3판: 재고 실사 한꺼번에 입력('실사' 탭에 모아 두기) + 실사 마감(기초재고·시작일, 다시 셀 때는 조정 줄)
 // - 3판: '규칙' 탭으로 여는 범용 읽기·쓰기. 앞으로 새 표 보기·새 입력은 '규칙' 탭에 한 줄 넣고 화면만 바꾸면 되고,
 //        이 스크립트는 다시 배포하지 않아도 된다. 쓰기는 덧붙이기만(장부 규칙: 지우지 않기), 수식(=)은 못 넣는다.
@@ -162,7 +162,7 @@ function readAll_(me) {
     try { o.count = countView_(); } catch (e) { o.countError = String(e); }
     o.tables = tables_(me);
     try { o.uiv = uiVer_(); } catch (e) {}
-    o.server = 10;
+    o.server = 11;
     try { const v = props_().getProperty('alertPoll:' + me.who); if (v) o.myPoll = JSON.parse(v); } catch (e) {}
   }
   return o;
@@ -769,16 +769,20 @@ function photoView_(b, me) {
 
 /* ---------- 화면 ---------- */
 function readUi_() {
+  // 11판: 화면 파일이 판마다 새로 쌓여(40개 넘음) 전부 받으면 30초가 넘어 폰이 연결을 못 했다.
+  // 이름이 같은 파일 중 가장 늦게 만든 2개만 받아서 판 번호가 큰 것을 쓴다.
   const it = DriveApp.getFilesByName(UI_FILE);
+  const list = [];
+  while (it.hasNext()) { const f = it.next(); if (f.isTrashed && f.isTrashed()) continue; list.push(f); }
+  list.sort((a, b) => b.getDateCreated().getTime() - a.getDateCreated().getTime());
   let best = '', ver = 0;
-  while (it.hasNext()) {
-    const f = it.next();
-    if (f.isTrashed && f.isTrashed()) continue;
+  list.slice(0, 2).forEach(f => {
     const html = f.getBlob().getDataAsString('UTF-8');
     const m = html.match(/<meta name="ui-version" content="(\d+)">/);
     const v = m ? Number(m[1]) : 0;
     if (v > ver) { ver = v; best = html; }
-  }
+  });
+  try { CacheService.getScriptCache().put('uiv', String(ver), 300); } catch (e) {}
   return { ok: true, html: best, version: ver };
 }
 
@@ -891,4 +895,16 @@ function handlePost_(contents) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/** 편집기에서 실행해 보는 속도 확인 (읽기만 함). 실행 기록에 부분별 시간(밀리초)이 남는다. */
+function perfCheck() {
+  const me = { who: '지훈', role: 'admin' }, out = [];
+  const t = (name, fn) => { const s = Date.now(); try { fn(); out.push(name + ' ' + (Date.now() - s)); } catch (e) { out.push(name + ' 오류 ' + (Date.now() - s) + ' ' + e); } };
+  CacheService.getScriptCache().removeAll(['master3', 'uiv']);
+  t('readUi', readUi_); t('master', master_); t('stock', stock_); t('orders', orders_); t('count', countView_);
+  t('tables', () => tables_(me)); t('ar', ar_); t('readAll', () => readAll_(me));
+  t('mail', mailAlerts_); t('due', dueAlerts_); t('stockAl', stockAlerts_); t('rules', () => ruleAlerts_(me));
+  console.log(out.join(' / '));
+  return out.join(' / ');
 }
