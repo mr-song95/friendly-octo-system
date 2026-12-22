@@ -337,6 +337,9 @@ public class MainActivity extends Activity {
                 startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
             } catch (Exception ignored) { } });
         }
+        /** 23판부터: 설치된 앱 판 번호 (화면이 새 설치파일 안내를 띄울지 정한다) */
+        @JavascriptInterface
+        public int appVersion() { return BuildConfig.VERSION_CODE; }
         @JavascriptInterface
         public boolean insetsOk() { return true; } // 화면이 상태바 여백을 따로 안 넣게 알려 준다
         @JavascriptInterface
