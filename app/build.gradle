@@ -14,8 +14,20 @@ android {
         versionName "2.0." + (System.getenv('BUILD_NUMBER') ?: '1')
         buildConfigField 'String', 'SCRIPT_URL', '"' + scriptUrl + '"'
     }
+    // 23판: 판마다 같은 서명 열쇠 (GitHub 숨겨진 값 KS_B64·KS_PASS를 워크플로가 파일로 풀어 준다). 없으면 예전처럼 임시 열쇠.
+    def ksFile = System.getenv('KS_FILE')
+    signingConfigs {
+        release {
+            if (ksFile) {
+                storeFile file(ksFile)
+                storePassword System.getenv('KS_PASS')
+                keyAlias 'ismade'
+                keyPassword System.getenv('KS_PASS')
+            }
+        }
+    }
     buildTypes {
-        release { minifyEnabled false; signingConfig signingConfigs.debug }
+        release { minifyEnabled false; signingConfig ksFile ? signingConfigs.release : signingConfigs.debug }
     }
     buildFeatures { buildConfig true }
     compileOptions {

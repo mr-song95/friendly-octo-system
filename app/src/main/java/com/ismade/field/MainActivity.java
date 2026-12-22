@@ -45,6 +45,7 @@ public class MainActivity extends Activity {
     static final String DEFAULT_URL = BuildConfig.SCRIPT_URL;
 
     WebView web;
+    Updater updater;
     SharedPreferences prefs;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -98,6 +99,7 @@ public class MainActivity extends Activity {
             return in;
         });
         setContentView(root);
+        updater = new Updater(this, web);
         loadUi();
         // 21판: 알림 권한은 처음부터 묻고(안드로이드 13+), 켜 둔 알림은 앱을 닫아도 1분마다 확인
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -141,6 +143,12 @@ public class MainActivity extends Activity {
     void finishPick(Uri[] result) {
         if (fileCb != null) fileCb.onReceiveValue(result);
         fileCb = null;
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (updater != null) updater.resume();
     }
 
     @Override
@@ -338,6 +346,9 @@ public class MainActivity extends Activity {
             } catch (Exception ignored) { } });
         }
         /** 23판부터: 설치된 앱 판 번호 (화면이 새 설치파일 안내를 띄울지 정한다) */
+        /** 23판: 새 설치파일을 앱 안에서 받아 설치 화면까지 (진행은 window.__apkProg) */
+        @JavascriptInterface
+        public void installApk(String url) { if (updater != null) updater.start(url); }
         @JavascriptInterface
         public int appVersion() { return BuildConfig.VERSION_CODE; }
         @JavascriptInterface

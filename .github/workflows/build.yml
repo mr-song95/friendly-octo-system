@@ -19,7 +19,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
+      - name: Signing key and script address
+        env:
+          KS_B64: ${{ secrets.KS_B64 }}
+          SCRIPT_URL: ${{ secrets.SCRIPT_URL }}
+        run: |
+          if [ -n "$KS_B64" ]; then echo "$KS_B64" | base64 -d > $RUNNER_TEMP/ismade.jks; echo "KS_FILE=$RUNNER_TEMP/ismade.jks" >> $GITHUB_ENV; fi
+          if [ -n "$SCRIPT_URL" ]; then printf '%s' "$SCRIPT_URL" > script-url.txt; fi
       - name: Build
+        env:
+          KS_PASS: ${{ secrets.KS_PASS }}
         run: gradle assembleRelease --no-daemon
       - name: Rename
         run: cp app/build/outputs/apk/release/app-release.apk ismade-field-${{ github.run_number }}.apk
@@ -28,6 +37,7 @@ jobs:
           name: ismade-field-apk
           path: ismade-field-${{ github.run_number }}.apk
       - name: Release
+        if: env.KS_FILE != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "v1.0.${{ github.run_number }}" "ismade-field-${{ github.run_number }}.apk" --title "현장 입력 1.0.${{ github.run_number }}" --notes "현장 입력 앱"
