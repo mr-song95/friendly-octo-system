@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ismade</title>
-<meta name="ui-version" content="40">
+<meta name="ui-version" content="41">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 /* ===== tokens ===== */
@@ -1211,7 +1211,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b
   if(b.dataset.po){poOpen(b.dataset.po);return}
   if(b.dataset.pof){const k=b.dataset.pof;const x=k.lastIndexOf('|');poFile(k.slice(0,x),+k.slice(x+1));return}
   if(b.dataset.poall){S.poAll=!S.poAll;renderPo();return}
-  if(b.dataset.pvs){const ids=slipList().filter(photoCan).map(p=>p.id);pvOpen(ids,Math.max(0,ids.indexOf(b.dataset.pvs)));return}
+  if(b.dataset.pvs){const id=b.dataset.pvs;const ids=slipList().filter(photoCan).map(p=>p.id);const k=ids.indexOf(id);if(k>=0)pvOpen(ids,k);else if(rows.some(x=>x.id===id&&x.photo))pvOpen([id],0);else toast('사진을 찾지 못했어요. 새로고침해 주세요');return} // 41판: 출고명세표 사진은 자재 전표 목록에 없어서 엉뚱한 첫 사진이 열리던 것 고침
   if(b.dataset.pvd){const[d,t]=b.dataset.pvd.split('|');const ps=photosOf({date:d,type:t}).filter(photoCan);if(ps.length)pvOpen(ps.map(p=>p.id),0);return}
   if(b.dataset.lt){S.ltype=b.dataset.lt;renderList();return}
   if(b.dataset.lby!==undefined){S.lby=b.dataset.lby;renderList();return}
