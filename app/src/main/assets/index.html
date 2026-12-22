@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ismade</title>
-<meta name="ui-version" content="41">
+<meta name="ui-version" content="42">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 /* ===== tokens ===== */
@@ -180,7 +180,7 @@ details.more .in{padding:4px 16px 16px}
 .sbadge{font-size:12px;padding:2px 8px;border-radius:99px;background:#eef2ff;color:#3730a3;white-space:nowrap}.sbadge.warn{background:#fff7ed;color:#9a3412}.sbadge.ok{background:#ecfdf5;color:#065f46}
 .stbl{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}.stbl td,.stbl th{border-bottom:1px solid #eee;padding:4px 6px;text-align:left}.stbl input{width:70px;min-height:34px;padding:2px 6px;font-size:15px}
 .sprob{color:#b91c1c;font-size:13px;margin:4px 0}.sinfo{color:#555;font-size:13px;margin:4px 0}
-.sbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.sbtns button{min-height:42px;padding:0 14px}
+.sfile{display:flex;gap:12px;align-items:flex-start;background:var(--sunk);border-radius:12px;padding:10px;margin:8px 0}.sfile img{width:96px;height:128px;object-fit:cover;border-radius:6px;background:#ddd;flex:none;cursor:pointer}.sfile .sf{font-size:13px;line-height:1.5}.sfile .sf b{display:block;font-size:14px}.sfile .ok{color:var(--green);font-weight:700}.sfile .bad{color:var(--red);font-weight:700}.sbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.sbtns button{min-height:42px;padding:0 14px}
 .podoc{width:100%;max-width:980px;background:#fff;color:#111;border-radius:10px;padding:16px;margin:0 auto 24px;font-size:14px;line-height:1.5}
 .podoc p{margin:6px 0;text-align:left;font-size:14px;white-space:pre-wrap}
 .podoc .ph{font-size:13px;color:#555;margin-bottom:10px}.podoc .ph b{display:block;font-size:16px;color:#111}
@@ -904,7 +904,7 @@ async function pdfDraw(b64,box){const base='https://cdnjs.cloudflare.com/ajax/li
   const bin=atob(b64);const u8=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)u8[k]=bin.charCodeAt(k);const doc=await L.getDocument({data:u8}).promise;box.innerHTML='';
   for(let n=1;n<=Math.min(doc.numPages,10);n++){const pg=await doc.getPage(n);const vp=pg.getViewport({scale:1.6});const cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;box.appendChild(cv);await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise}}
 function pvClose(){$('pv').hidden=true;$('pvBody').innerHTML='';PV.po=null}
-async function pvShow(){const id=PV.ids[PV.i];const isF=/^f:/.test(id);const fr=isF?((ONL.files||[]).find(f=>'f:'+f[0]===id)||[]):null;const e=isF?{name:fr[1]||'파일',date:String(fr[4]||'').slice(0,10)}:(rows.find(x=>x.id===id)||{});const n=PV.ids.length;
+async function pvShow(){const id=PV.ids[PV.i];if(/^s:/.test(id))return pvShowSlip(id);const isF=/^f:/.test(id);const fr=isF?((ONL.files||[]).find(f=>'f:'+f[0]===id)||[]):null;const e=isF?{name:fr[1]||'파일',date:String(fr[4]||'').slice(0,10)}:(rows.find(x=>x.id===id)||{});const n=PV.ids.length;
   $('pvT').innerHTML=`${esc(e.name||'사진')}${n>1?` (${PV.i+1}/${n})`:''}<small>${esc([e.date,e.by].filter(Boolean).join(' · '))}</small>`;
   $('pvPrev').hidden=$('pvNext').hidden=n<2;$('pvPrev').disabled=PV.i<=0;$('pvNext').disabled=PV.i>=n-1;
   const body=$('pvBody');const c=PV.cache.get(id);
@@ -916,6 +916,12 @@ async function pvShow(){const id=PV.ids[PV.i];const isF=/^f:/.test(id);const fr=
     const old=/unknown action/.test(m);const net=m==='timeout'||m==='net'||/^(java|Unable|Failed|connect)/i.test(m);
     const pin=m==='pin'||m==='locked';
     body.innerHTML=`<p>${old?'장부 저장 스크립트를 새 판(4판)으로 바꾸면 여기서 바로 보여요.':net?'인터넷이 되면 볼 수 있어요.':pin?'설정에서 내 번호로 들어오면 볼 수 있어요.':esc(m)}</p><button class="ghost" id="pvRetry" style="margin-top:12px">다시 불러오기</button>`;const rb=$('pvRetry');if(rb)rb.onclick=()=>pvShow()}} // 드라이브 링크로 넘기지 않음: 사진은 항상 앱 안에서
+async function pvShowSlip(id){const sid=id.slice(2),body=$('pvBody');$('pvPrev').hidden=$('pvNext').hidden=true;
+  $('pvT').innerHTML='대동에 붙일 사진<small>불러오는 중…</small>';body.innerHTML='<p>사진 불러오는 중…</p>';
+  try{const v=await slipPhotoGet(sid);if(PV.ids[PV.i]!==id)return;const f=v.file||{};
+    $('pvT').innerHTML=`대동에 붙일 사진<small>${esc([f.name,f.by&&('올린 사람 '+f.by)].filter(Boolean).join(' · '))}</small>`;
+    body.innerHTML=`<img id="pvImg" alt="대동에 붙일 사진" src="${v.src}">`}
+  catch(e){if(PV.ids[PV.i]!==id)return;const m=String(e&&e.message||e);body.innerHTML=`<p>${/unknown action/.test(m)?'장부 저장 스크립트 13판이 배포되면 보여요.':esc(m)}</p>`}}
 $('pvX').onclick=pvClose;$('alertTestBtn').onclick=alertTest;$('orderPo').onclick=async()=>{await poLoad();const o=ORD.find(x=>x[0]===S.order)||ORD[0];const m=poFor(o);if(m)poOpen(m.id);else toast(PO.err==='old'?'장부 저장 스크립트 7판이 배포되면 보여요':'발주 메일을 찾지 못했어요')};$('msMore').onclick=()=>{S.msAll=!S.msAll;renderSlips()};$('pvPrev').onclick=()=>{if(PV.i>0){PV.i--;pvShow()}};$('pvNext').onclick=()=>{if(PV.i<PV.ids.length-1){PV.i++;pvShow()}};
 $('pvBody').addEventListener('click',ev=>{if(ev.target.tagName==='IMG')ev.target.classList.toggle('zoom')});
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&!$('pv').hidden)pvClose()});
@@ -1374,9 +1380,13 @@ function renderSends(){const c=$('sendCard');if(!c)return;const mo=money();
     if(st==='못 읽음')h+=`<p class="sprob">${esc(s.memo||'사진을 못 읽었어요')}</p>`;
     if(s.lines.length){const edit=st!=='보냄';h+=`<table class="stbl"><tr><th>품목코드</th><th>품명</th><th>수량</th><th>박스</th></tr>`+s.lines.map((l,i)=>`<tr><td>${esc(l.code)}${l.online?' <small>(온라인)</small>':''}</td><td>${esc(l.name||'')}</td><td>${edit?`<input inputmode="numeric" data-sq="${id}|${i}|qty" value="${l.qty===null||l.qty===undefined?'':esc(l.qty)}">`:esc(l.qty)}</td><td>${edit?`<input inputmode="numeric" data-sq="${id}|${i}|box" value="${l.box===null||l.box===undefined?'':esc(l.box)}">`:esc(l.box===null||l.box===undefined?'':l.box)}</td></tr>`).join('')+`</table>`}
     (ck.problems||[]).forEach(t=>h+=`<p class="sprob">${esc(t)}</p>`);(ck.info||[]).forEach(t=>h+=`<p class="sinfo">${esc(t)}</p>`);
-    if(st==='보냄')h+=`<p class="sinfo">${esc(s.by)}님이 ${esc(sendTime(s.sentAt))}에 보냄 · ${esc(s.mailId||'')}</p>`;
+    const fi=ck.file||null,src=ck.src||null,srcOk=!!src&&/아이에스메이드/.test(src.supplier||'')&&/신영/.test(src.receiver||'')&&src.kind==='출고명세표';
+    const srcLine=src?`<span class="${srcOk?'ok':'bad'}">${srcOk?'사진 확인됨':'사진 확인 안 맞음'}</span>: 공급자 ${esc(src.supplier||'안 보임')} · 받는 곳 ${esc(src.receiver||'안 보임')} · ${esc(src.title||'')}`:'<span class="bad">사진 확인 전</span>: 다시 맞추기를 누르면 확인해요';
+    if(st!=='읽는 중'&&st!=='보냄')h+=`<div class="sfile"><img data-sthumb="${id}" data-sphoto="${id}" alt="붙일 사진"><div class="sf"><b>대동에 붙일 사진</b>${esc(fi?fi.name:'파일 확인 중')}<br>올린 사람 ${esc(fi&&fi.by||'?')} · 올린 때 ${esc(fi?(d=>(d.getMonth()+1)+'/'+d.getDate())(new Date(fi.at))+' '+sendTime(fi.at):'?')}<br>${srcLine}</div></div>`;
+    if(st==='보냄'){const se=ck.sent;h+=`<p class="sinfo">${esc(s.by)}님이 ${esc(sendTime(s.sentAt))}에 보냄 · ${esc(s.mailId||'')}</p>`;
+      if(se)h+=`<p class="sinfo">보낸 메일${se.found?'':'(보낸편지함에서 아직 못 찾음)'}: ${esc(se.subject||'')} · 첨부 ${esc((se.files||[]).join(', '))} · ${esc(se.lines)}줄${se.photo?' · 사진 '+esc(se.photo):''}</p>`}
     else if(st!=='읽는 중'){h+=`<p class="sinfo">${esc(s.kind||'')}${ck.po?' · 발주서 '+esc(ck.po.date||'')+' '+esc(ck.po.subject||''):''}</p><div class="sbtns">`;
-      if(s.photoId)h+=`<button class="ghost" data-pvs="${esc(s.photoId)}">사진 보기</button>`;
+      h+=`<button class="ghost" data-sphoto="${id}">사진 크게 보기</button>`;
       if(s.lines.length)h+=`<button class="ghost" data-sedit="${id}">고친 숫자로 다시 맞추기</button>`;
       if(st==='못 읽음')h+=`<button class="ghost" data-sread="${id}">다시 읽기</button>`;
       if(st==='보내기 대기')h+=`<button class="primary" data-ssend="${id}">${SARM[s.id]==='send'?'한 번 더 누르면 보내요':'대동에 보내기'}</button>`;
@@ -1384,10 +1394,14 @@ function renderSends(){const c=$('sendCard');if(!c)return;const mo=money();
       h+=`<button class="ghost" data-sskip="${id}">${SARM[s.id]==='skip'?'한 번 더 누르면 안 보내요':'보내지 않기'}</button></div>`}
     return h+'</div>'}).join('');
   $('sendNote').textContent=ALIAS===false?'보내는 주소 inthehome95 등록 전이라 아직 못 보내요':'받는 곳 ddco@ddco.kr · 보내는 주소 inthehome95';
+  $$('[data-sthumb]').forEach(img=>slipThumb(img));
   list.filter(s=>s.status==='읽는 중'&&!SKICK[s.photoId||s.id]&&Date.now()-Date.parse(s.at||0)>20000).forEach(s=>slipKick(s.photoId||s.id))}
 function renderAi(){const c=$('aiCard');if(!c)return;const adm=ME&&ME.role==='admin';c.hidden=!adm;if(!adm)return;
   $('aiState').textContent=AIKEY?'키가 들어가 있어요. 출고명세표 사진을 올리면 바로 읽어요.':'아직 키가 없어요. 키를 넣으면 출고명세표 사진을 올리자마자 읽어서 발주서와 맞춰 봐요.';
   $('aliasState').textContent=ALIAS===false?'보내는 주소: inthehome95@gmail.com을 지메일에 아직 등록하지 않아서 보내기가 막혀 있어요.':ALIAS?'보내는 주소: inthehome95@gmail.com (등록됨)':''}
+const SPH=new Map();
+async function slipPhotoGet(id){if(SPH.has(id))return SPH.get(id);const j=await api.call('POST',{action:'slipPhoto',id});if(!j||!j.ok)throw new Error(j&&j.error||'');const v={src:'data:'+(j.mime||'image/jpeg')+';base64,'+j.data,file:j.file};SPH.set(id,v);return v}
+async function slipThumb(img){const id=img.dataset.sthumb;try{const v=await slipPhotoGet(id);if(img.isConnected)img.src=v.src}catch(e){img.alt='사진을 못 불러왔어요'}}
 function sendApply(j){if(j&&j.sends){SENDS=j.sends;renderSends()}}
 async function slipKick(id){if(SKICK[id])return;SKICK[id]=1;try{sendApply(await api.call('POST',{action:'slipRead',id}))}catch(e){}setTimeout(()=>{try{refresh()}catch{}},4000)}
 function sendLinesFrom(id){const s=SENDS.find(x=>x.id===id);if(!s)return null;const lines=s.lines.map(l=>({...l}));
@@ -1400,9 +1414,10 @@ async function sendAct(kind,id){const map={send:'slipSend',force:'slipSend',skip
   toast(kind==='send'||kind==='force'?'대동에 보내는 중이에요…':kind==='read'?'다시 읽는 중이에요. 1분쯤 걸려요':'처리하는 중이에요…');
   try{const j=await api.call('POST',body);if(!j||!j.ok)throw new Error(j&&j.error||'');sendApply(j);
     toast(kind==='send'||kind==='force'?(j.already?'이미 보낸 명세표예요':'대동에 보냈어요'):kind==='skip'?'보내지 않기로 했어요':kind==='edit'?'고친 숫자로 다시 맞췄어요':'다시 읽었어요')}
-  catch(e){const m=String(e&&e.message||e);toast(m==='noalias'?'보내는 주소 inthehome95 등록이 먼저 필요해요':/unknown action/.test(m)?'장부 저장 스크립트 12판이 배포되면 돼요':m==='timeout'?'시간이 오래 걸려요. 잠시 뒤 다시 확인해 주세요':m.replace(/^Error: /,''));setTimeout(()=>{try{refresh()}catch{}},3000)}}
+  catch(e){const m=String(e&&e.message||e);toast(m==='noalias'?'보내는 주소 inthehome95 등록이 먼저 필요해요':/unknown action/.test(m)?'장부 저장 스크립트 13판이 배포되면 돼요':m==='timeout'?'시간이 오래 걸려요. 잠시 뒤 다시 확인해 주세요':m.replace(/^Error: /,''));setTimeout(()=>{try{refresh()}catch{}},3000)}}
 document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;
   for(const k of ['send','force','skip','edit','read']){const v=b.dataset['s'+k];if(v){ev.stopPropagation();sendAct(k,v);return}}},true);
+document.addEventListener('click',ev=>{const b=ev.target.closest('[data-sphoto]');if(!b)return;ev.stopPropagation();pvOpen(['s:'+b.dataset.sphoto],0)},true); // 13판: 보낼 줄의 파일 하나만 연다
 $('aiKeySave').onclick=async()=>{const k=$('aiKeyIn').value.trim();if(!k){toast('키를 넣어 주세요');return}
   try{const j=await api.call('POST',{action:'setAiKey',key:k});if(!j||!j.ok)throw new Error(j&&j.error||'');AIKEY=true;$('aiKeyIn').value='';renderAi();toast('키를 저장했어요')}catch(e){toast(String(e&&e.message||'저장하지 못했어요').replace(/^Error: /,''))}};
 function pollText(p){if(!p||!p.at)return '아직 폰이 알림을 확인한 기록이 없어요.';const d=new Date(p.at),t=(d.getMonth()+1)+'/'+d.getDate()+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');return '폰이 마지막으로 알림을 확인한 때: '+t+(p.test?' (테스트 알림 받음)':'')}
