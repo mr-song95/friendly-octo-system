@@ -1582,8 +1582,8 @@ function readWatch_() {
   const c = CacheService.getScriptCache(); const iso = new Date(Date.now() - 30 * 3600e3).toISOString().slice(0, 19);
   const fresh = [];
   [[FOLDER_PROD, 'prod'], [FOLDER_SLIP, 'auto']].forEach(([fid, kind]) => {
-    const it = DriveApp.searchFiles("'" + fid + "' in parents and trashed = false and createdDate > '" + iso + "'");
-    while (it.hasNext()) { const f = it.next(); const id = f.getId(); if (c.get('rdSeen:' + id)) continue; fresh.push({ f: f, kind: kind }); }
+    const it = DriveApp.searchFiles("'" + fid + "' in parents and trashed = false and modifiedDate > '" + iso + "'"); // DriveApp 검색은 만든 날로 못 찾아서 고친 날로 찾고, 만든 날은 아래에서 본다
+    while (it.hasNext()) { const f = it.next(); const id = f.getId(); if (c.get('rdSeen:' + id)) continue; if (Date.now() - f.getDateCreated().getTime() > 30 * 3600e3) { c.put('rdSeen:' + id, '1', 6 * 3600); continue; } fresh.push({ f: f, kind: kind }); }
   });
   if (!fresh.length) return 0;
   const queued = new Set(readRows_().map(r => r.fileId)), inbox = inboxIds_(); let sendIds = new Set(); try { sendIds = new Set(sendRows_().map(s => s.fileId)); } catch (e) {}
