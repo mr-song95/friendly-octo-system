@@ -225,15 +225,12 @@ public class MainActivity extends Activity {
         if (!DEFAULT_URL.isEmpty()) return DEFAULT_URL;
         // 23판: 설치파일 안에 넣어 둔 저장 주소(assets/url.txt)가 있으면 처음 한 번 그걸 쓴다
         try (InputStream in = getAssets().open("url.txt")) {
-            String a = new String(readAll(in), StandardCharsets.UTF_8).trim();
+            String a = readAll(in).trim();
             if (a.startsWith("https://script.google.com/")) { prefs.edit().putString("url", a).apply(); return a; }
         } catch (Exception ignored) { }
         return "";
     }
-    static byte[] readAll(InputStream in) throws java.io.IOException {
-        ByteArrayOutputStream b = new ByteArrayOutputStream(); byte[] buf = new byte[4096]; int n;
-        while ((n = in.read(buf)) > 0) b.write(buf, 0, n); return b.toByteArray();
-    }
+
 
     class Bridge {
         @JavascriptInterface
