@@ -45,6 +45,7 @@ public class MainActivity extends Activity {
     static final String DEFAULT_URL = BuildConfig.SCRIPT_URL;
 
     WebView web;
+    volatile int insetT = 0, insetB = 0;
     Updater updater;
     SharedPreferences prefs;
 
@@ -85,17 +86,29 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
-        // 안드로이드 15부터 앱이 폰 상태 표시줄(시계·통신사) 밑까지 그려진다 → 상태바·아래 버튼 줄만큼 띄워서 겹치지 않게
+        // 26판: 화면을 위아래 끝까지 꽉 채우고(상태바·아래 버튼 줄 뒤까지 배경), 글자·버튼은 그 높이만큼 비켜 놓게 화면에 알려 준다
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#111214"));
+        root.setBackgroundColor(Color.parseColor("#E9EAEC"));
         root.addView(web, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        android.view.Window win = getWindow();
+        if (Build.VERSION.SDK_INT >= 30) win.setDecorFitsSystemWindows(false);
+        else win.getDecorView().setSystemUiVisibility(android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE | android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        win.setStatusBarColor(Color.TRANSPARENT);
+        win.setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 29) { win.setNavigationBarContrastEnforced(false); win.setStatusBarContrastEnforced(false); }
+        if (Build.VERSION.SDK_INT >= 30 && win.getInsetsController() != null) {
+            int light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            win.getInsetsController().setSystemBarsAppearance(light, light); // 밝은 화면 위에 시계·배터리를 진한 색으로
+        }
         root.setOnApplyWindowInsetsListener((v, in) -> {
-            int t, b, l, r;
+            int t, b;
             if (Build.VERSION.SDK_INT >= 30) {
                 android.graphics.Insets i = in.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
-                t = i.top; b = i.bottom; l = i.left; r = i.right;
-            } else { t = in.getSystemWindowInsetTop(); b = in.getSystemWindowInsetBottom(); l = in.getSystemWindowInsetLeft(); r = in.getSystemWindowInsetRight(); }
-            v.setPadding(l, t, r, b);
+                t = i.top; b = i.bottom;
+            } else { t = in.getSystemWindowInsetTop(); b = in.getSystemWindowInsetBottom(); }
+            float d = getResources().getDisplayMetrics().density;
+            insetT = Math.round(t / d); insetB = Math.round(b / d);
+            if (web != null) web.evaluateJavascript("window.__insets&&window.__insets(" + insetT + "," + insetB + ")", null);
             return in;
         });
         setContentView(root);
@@ -361,6 +374,9 @@ public class MainActivity extends Activity {
         public int appVersion() { return BuildConfig.VERSION_CODE; }
         @JavascriptInterface
         public boolean insetsOk() { return true; } // 화면이 상태바 여백을 따로 안 넣게 알려 준다
+        /** 26판: 상태바·아래 버튼 줄 높이(화면 px) "위,아래". 이게 있으면 화면이 그만큼 비켜 놓는다 */
+        @JavascriptInterface
+        public String insets() { return insetT + "," + insetB; }
         @JavascriptInterface
         public void reloadUi() { runOnUiThread(MainActivity.this::loadUi); }
 
