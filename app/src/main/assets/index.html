@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ismade</title>
-<meta name="ui-version" content="46">
+<meta name="ui-version" content="47">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 /* ===== tokens ===== */
@@ -1442,11 +1442,14 @@ function renderSends(){const c=$('sendCard');if(!c)return;const mo=money();
   $$('[data-sthumb]').forEach(img=>slipThumb(img));
   list.filter(s=>s.status==='읽는 중'&&!SKICK[s.photoId||s.id]&&Date.now()-Date.parse(s.at||0)>20000).forEach(s=>slipKick(s.photoId||s.id))}
 /* 화면 45판: 자재 전표·생산 일보·온라인 출고 사진(파일)을 올리면 바로 읽어 장부에 넣기. 애매하면 여기서 고쳐 넣기 */
-let READS=[];const RKICK={},RARM={},RHIDE=new Set((()=>{try{return JSON.parse(ls.get('field.rhide','[]'))}catch{return[]}})());
+let READS=[],RPEND=false;const RDRAFT={},RKICK={},RARM={},RHIDE=new Set((()=>{try{return JSON.parse(ls.get('field.rhide','[]'))}catch{return[]}})());
 const RKIND={in:'자재 입고',prod:'생산',onl:'온라인 출고',auto:'사진'};
 function readOptions(r,cur){const L=r.kind==='in'?(M.mats||[]).map(m=>[m[0],m[1]]):(M.items||[]).filter(live).map(i=>[i[0],shortName(i[1])]);
-  return (r.kind==='onl'||!cur?'<option value="">'+(r.kind==='onl'?'(코드 없이 이름으로)':'코드를 골라 주세요')+'</option>':'')+L.map(o=>`<option value="${esc(o[0])}"${o[0]===cur?' selected':''}>${esc(o[0])} ${esc(o[1])}</option>`).join('')}
-function renderReads(){const c=$('readCard');if(!c)return;const now=Date.now();
+  return (r.kind==='onl'||!cur||!L.some(o=>o[0]===cur)?'<option value="">'+(r.kind==='onl'?'(코드 없이 이름으로)':'코드를 골라 주세요')+'</option>':'')+L.map(o=>`<option value="${esc(o[0])}"${o[0]===cur?' selected':''}>${esc(o[0])} ${esc(o[1])}</option>`).join('')}
+function rdv(id,i,k,d){const x=(RDRAFT[id]||{})[i];return x&&x[k]!==undefined?x[k]:d}
+function renderReads(){const c=$('readCard');if(!c)return;const now=Date.now();const lst=$('readList'),ae=document.activeElement;
+  if(lst&&ae&&lst.contains(ae)&&(ae.tagName==='SELECT'||ae.tagName==='INPUT')){RPEND=true;return}RPEND=false;
+  (READS||[]).forEach(r=>{if(r.status!=='확인 필요')delete RDRAFT[r.id]});
   const list=(READS||[]).filter(r=>!RHIDE.has(r.id+'|'+r.status)&&(/읽는 중|확인 필요|못 읽음|넣는 중/.test(r.status)||((r.status==='넣음'||r.status==='이미 있음')&&now-Date.parse(r.check&&r.check.appliedAt||r.at)<6*3600e3)));
   c.hidden=!list.length;if(!list.length)return;
   $('readList').innerHTML=list.map(r=>{const id=esc(r.id),st=r.status,ck=r.check||{},k=RKIND[r.kind]||'사진';const busy=st==='읽는 중'||RKICK[r.id]===1;
@@ -1458,7 +1461,7 @@ function renderReads(){const c=$('readCard');if(!c)return;const now=Date.now();
     if(st==='못 읽음')h+=`<p class="sprob">${esc(r.memo||'못 읽었어요')}</p>`;
     if(st==='이미 있음')h+=`<p class="sinfo">${esc(r.memo||'이미 장부에 있어요')}</p>`;
     const edit=st==='확인 필요';
-    if((r.lines||[]).length){h+=`<table class="stbl"><tr><th>${r.kind==='in'?'전표 품명':r.kind==='onl'?'상품':'제품·칸'}</th><th>코드</th><th>수량</th></tr>`+r.lines.map((l,i)=>`<tr><td>${esc(l.name||'')}</td><td>${edit?`<select data-rc="${id}|${i}">${readOptions(r,l.code)}</select>`:esc(l.code||'')+(l.mat||l.item?'<br><small>'+esc(l.mat||shortName(l.item||''))+'</small>':'')}</td><td>${edit?`<input inputmode="numeric" data-rq="${id}|${i}" value="${l.qty===null||l.qty===undefined?'':esc(l.qty)}">`:fmt(l.qty)}</td></tr>`).join('')+`</table>`}
+    if((r.lines||[]).length){h+=`<table class="stbl"><tr><th>${r.kind==='in'?'전표 품명':r.kind==='onl'?'상품':'제품·칸'}</th><th>코드</th><th>수량</th></tr>`+r.lines.map((l,i)=>`<tr><td>${esc(l.name||'')}</td><td>${edit?`<select data-rc="${id}|${i}">${readOptions(r,rdv(r.id,i,'code',l.code))}</select>`:esc(l.code||'')+(l.mat||l.item?'<br><small>'+esc(l.mat||shortName(l.item||''))+'</small>':'')}</td><td>${edit?`<input inputmode="numeric" data-rq="${id}|${i}" value="${esc(rdv(r.id,i,'qty',l.qty===null||l.qty===undefined?'':l.qty))}">`:fmt(l.qty)}</td></tr>`).join('')+`</table>`}
     if(st!=='넣음')(ck.problems||[]).forEach(t=>h+=`<p class="sprob">${esc(t)}</p>`);(ck.info||[]).slice(0,6).forEach(t=>h+=`<p class="sinfo">${esc(t)}</p>`);
     h+=`<div class="sbtns"><button class="ghost" data-rphoto="${id}">사진 보기</button>`;
     if(edit){h+=`<button class="primary" data-redit="${id}">고친 대로 넣기</button>`;
@@ -1494,6 +1497,9 @@ async function pdel(id){const st=PDEL[id]||{};if(st.s==='load'||st.s==='go')retu
 function readLinesFrom(id){const r=READS.find(x=>x.id===id);if(!r)return null;const lines=r.lines.map(l=>({code:l.code,name:l.name,qty:l.qty}));
   $$('[data-rc]').forEach(x=>{const [rid,i]=x.dataset.rc.split('|');if(rid===id)lines[+i].code=x.value});
   $$('[data-rq]').forEach(x=>{const [rid,i]=x.dataset.rq.split('|');if(rid===id){const v=x.value.trim();lines[+i].qty=v===''?null:Number(v.replace(/[^\d]/g,''))}});return lines}
+document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset)return;const k=t.dataset.rc?'rc':t.dataset.rq?'rq':'';if(!k)return;const [a,i]=t.dataset[k].split('|');const d=(RDRAFT[a]=RDRAFT[a]||{});d[i]=Object.assign(d[i]||{},k==='rc'?{code:t.value}:{qty:t.value})});
+document.addEventListener('input',e=>{const t=e.target;if(!t||!t.dataset||!t.dataset.rq)return;const [a,i]=t.dataset.rq.split('|');const d=(RDRAFT[a]=RDRAFT[a]||{});d[i]=Object.assign(d[i]||{},{qty:t.value})});
+document.addEventListener('focusout',()=>setTimeout(()=>{if(!RPEND)return;const l=$('readList'),ae=document.activeElement;if(l&&ae&&l.contains(ae)&&(ae.tagName==='SELECT'||ae.tagName==='INPUT'))return;renderReads()},0));
 function readApplyJ(j){if(!j)return;if(j.entries)apply(j);else if(j.reads){READS=j.reads;renderReads()}}
 function readDoneToast(r){if(!r)return;const k=RKIND[r.kind]||'사진';const n=(r.lines||[]).length;
   if(r.status==='넣음')toast(`${k} ${n}줄을 바로 장부에 넣었어요`,true);else if(r.status==='확인 필요')toast(`${k} 사진에 확인할 게 있어요. 위에서 고쳐 넣어 주세요`);else if(r.status==='못 읽음')toast(`${k} 사진을 못 읽었어요: ${r.memo||''}`);else if(r.status==='이미 있음')toast(r.memo||'이미 장부에 있어요');else if(r.status==='해당 없음')toast(r.memo||'자재 전표·생산 일보가 아니에요')}
@@ -1506,7 +1512,8 @@ async function readKick(id){if(RKICK[id])return;RKICK[id]=1;renderReads();const 
   renderReads()}
 async function readAct(kind,id){const map={edit:'readEdit',force:'readEdit',skip:'readSkip',read:'readRun'};
   if((kind==='force'||kind==='skip')&&RARM[id]!==kind){RARM[id]=kind;renderReads();setTimeout(()=>{if(RARM[id]===kind){delete RARM[id];renderReads()}},6000);return}
-  delete RARM[id];const body={action:map[kind],id};if(kind==='edit'||kind==='force'){body.lines=readLinesFrom(id);if(kind==='force')body.force=true}if(kind==='read'){body.again=true;RKICK[id]=1;renderReads()}
+  delete RARM[id];const body={action:map[kind],id};if(kind==='edit'||kind==='force'){body.lines=readLinesFrom(id);if(kind==='force')body.force=true;
+    if(body.lines&&body.lines.some(l=>!l.code)){toast('코드를 골라 주세요. 비어 있는 줄이 있어요');renderReads();return}}if(kind==='read'){body.again=true;RKICK[id]=1;renderReads()}
   try{const j=await api.call('POST',body);readApplyJ(j);RKICK[id]=2;const r=j&&j.read;if(kind==='skip')toast('넣지 않기로 했어요');else readDoneToast(r);alertKick()}
   catch(e){RKICK[id]=2;toast(String(e&&e.message||e).replace(/^Error: /,''))}renderReads()}
 async function pvShowRead(id){const rid=id.slice(2),body=$('pvBody');$('pvPrev').hidden=$('pvNext').hidden=true;$('pvT').innerHTML='올린 사진<small>불러오는 중…</small>';body.innerHTML='<p><span class="rspin"></span>사진 불러오는 중…</p>';
