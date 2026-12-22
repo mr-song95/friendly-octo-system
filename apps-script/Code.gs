@@ -5,6 +5,7 @@
 // - 앱 기록: 'is 현장 입력 장부'의 '장부' 탭 (수정·삭제용 원본)
 // - 같은 내용을 '아이에스메이드 현장 장부'의 생산·출고·입고·조정 탭에 한 줄씩 넣는다
 //   → 장부의 재고현황·자재현황 수식이 BOM대로 자재를 자동으로 뺀다
+//     (16판: BOM 탭 E~G '자동' 칸이 제품별 생산 수량을 곱해 두고, 자재현황은 SUMIF로 더한다. 예전 SUMPRODUCT(SUMIFS) 식은 첫 품목만 셌음)
 //   → 장부 규칙대로 지우지 않고, 수정·삭제는 마이너스 줄로 취소한다
 // - 사진(전표·명세표·생산 일보)은 드라이브 'is 명세표'·'is 생산 완료' 폴더에 올린다
 // - 저장 주소를 PC 브라우저로 열면 같은 화면이 뜬다
@@ -147,7 +148,7 @@ function readAll_(me) {
   const o = { ok: true, entries: me && me.role === 'online' ? [] : entries, cfg: money_(me) ? cfg : {}, base: base, me: me || null };
   if (me && me.role === 'online') { // 9판: 온라인만 → 품목 이름(코드 맞추기용)과 온라인 출고 표만
     try { const m = master_(); o.master = { items: m.items, dests: [], mats: [], sups: [], prices: [] }; } catch (e) { o.masterError = String(e); }
-    o.tables = tables_(me); try { o.uiv = uiVer_(); } catch (e) {} o.server = 15; try { o.reads = readList_(me); } catch (e) {}
+    o.tables = tables_(me); try { o.uiv = uiVer_(); } catch (e) {} o.server = 16; try { o.reads = readList_(me); } catch (e) {}
     return o;
   }
   if (me) {
@@ -163,7 +164,7 @@ function readAll_(me) {
     try { o.count = countView_(); } catch (e) { o.countError = String(e); }
     o.tables = tables_(me);
     try { o.uiv = uiVer_(); } catch (e) {}
-    o.server = 15;
+    o.server = 16;
     try { o.reads = readList_(me); } catch (e) { o.readsError = String(e); }
     try { const v = props_().getProperty('alertPoll:' + me.who); if (v) o.myPoll = JSON.parse(v); } catch (e) {}
   }
@@ -643,7 +644,8 @@ function stockAlerts_() {
   const st = stock_();
   const today = seoul_(new Date(), 'yyyy-MM-dd');
   if (!st.start || today < st.start || Number(seoul_(new Date(), 'H')) < 7) return [];
-  const need = st.items.filter(r => r[3] > 0), short = st.mats.filter(r => r[3] > 0);
+  // 실사 수량(기초재고)이 없는 자재는 '부족'으로 세지 않는다(실사 전 시험 기간엔 생산만큼 마이너스라 다 부족으로 보임)
+  const need = st.items.filter(r => r[3] > 0), short = st.mats.filter(r => r[3] > 0 && r[5] !== null);
   const out = [];
   if (need.length) out.push({ id: 'stock:prod:' + today, kind: 'stock', title: '생산 필요 ' + need.length + '종', body: need.slice(0, 5).map(r => r[0] + ' ' + r[3] + '개').join(', ') });
   if (short.length) out.push({ id: 'stock:mat:' + today, kind: 'stock', title: '자재 부족 ' + short.length + '가지', body: short.slice(0, 5).map(r => (r[4] || r[0]) + ' ' + r[3]).join(', ') });
