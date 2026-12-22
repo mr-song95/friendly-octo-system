@@ -248,9 +248,6 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) { }
         return "";
     }
-catch (Exception ignored) { }
-        return "";
-    }
 
 
     class Bridge {
