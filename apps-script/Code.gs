@@ -1249,6 +1249,7 @@ function setupTriggers() {
   return '켜짐';
 }
 
+
 /** 보내기 직전까지만 해 보는 점검(메일은 안 보냄) */
 function sendDryRun() {
   const out = []; const s = sendRows_().find(x => x.status === '보내기 대기'); if (!s) return console.log('대기 줄 없음');
