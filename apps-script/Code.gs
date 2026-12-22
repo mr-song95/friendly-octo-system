@@ -148,7 +148,7 @@ function readAll_(me) {
   const o = { ok: true, entries: me && me.role === 'online' ? [] : entries, cfg: money_(me) ? cfg : {}, base: base, me: me || null };
   if (me && me.role === 'online') { // 9판: 온라인만 → 품목 이름(코드 맞추기용)과 온라인 출고 표만
     try { const m = master_(); o.master = { items: m.items, dests: [], mats: [], sups: [], prices: [] }; } catch (e) { o.masterError = String(e); }
-    o.tables = tables_(me); try { o.uiv = uiVer_(); } catch (e) {} o.server = 16; try { o.reads = readList_(me); } catch (e) {}
+    o.tables = tables_(me); try { o.uiv = uiVer_(); } catch (e) {} o.server = 17; try { o.reads = readList_(me); } catch (e) {}
     return o;
   }
   if (me) {
@@ -164,7 +164,7 @@ function readAll_(me) {
     try { o.count = countView_(); } catch (e) { o.countError = String(e); }
     o.tables = tables_(me);
     try { o.uiv = uiVer_(); } catch (e) {}
-    o.server = 16;
+    o.server = 17;
     try { o.reads = readList_(me); } catch (e) { o.readsError = String(e); }
     try { const v = props_().getProperty('alertPoll:' + me.who); if (v) o.myPoll = JSON.parse(v); } catch (e) {}
   }
@@ -1619,6 +1619,7 @@ function readTick() {
   try { readWatch_(); } catch (e) { console.log('watch ' + e); }
   try { readCatchUp_(3); } catch (e) { console.log('catchup ' + e); }
   try { slipCatchUp_(); } catch (e) {}
+  try { slipRecheck_(); } catch (e) { console.log('recheck ' + e); }
 }
 /** 편집기에서 한 번: 1분마다 읽기(readTick)를 켠다. slipTick(5분)은 readTick이 같이 하므로 끈다. */
 function setupReadTrigger() {
@@ -1675,4 +1676,22 @@ function photoDel_(b, me) {
   let trashed = false, note = '';
   if (fid) { try { DriveApp.getFileById(fid).setTrashed(true); trashed = true; } catch (x) { note = '드라이브 파일은 다른 분 것이라 휴지통으로 못 옮겼어요(앱에서는 지워짐)'; } }
   return Object.assign(info, { done: true, trashed: trashed, note: note });
+}
+
+/** '품목 탭에 없는 코드'로 확인 필요가 된 출고명세표: 그 뒤 품목 탭에 코드가 생기면 다시 맞춘다 (사진은 다시 읽지 않음, 보내지는 않음) */
+function slipRecheck_() {
+  const codes = new Set(master_().items.map(x => x[0])), since = Date.now() - 3 * 86400000;
+  sendRows_().filter(s => s.status === '확인 필요' && Date.parse(s.at) >= since).forEach(s => {
+    const miss = ((s.check || {}).problems || []).map(p => (/^(\S+) 은\(는\) 품목 탭에 없는 코드예요$/.exec(p) || [])[1]).filter(Boolean);
+    if (!miss.some(c => codes.has(c))) return;
+    const k = slipCheck_(s, (s.lines || []).map(l => Object.assign({}, l)), (s.check || {}).src || null, (s.check || {}).file || null);
+    sendSet_(s, { lines: k.lines, kind: k.kind, poId: k.poId, check: k.check, status: k.check.ok ? '보내기 대기' : '확인 필요', memo: (s.memo ? s.memo + ' / ' : '') + '품목 탭에 코드가 생겨 다시 맞춤' });
+  });
+}
+/** 편집기에서: 출고명세표 줄 코드 하나를 지훈님 말대로 바꿔 다시 맞춘다 (보내지는 않음) */
+function slipCodeFix(id, from, to) {
+  const s = sendRows_().find(x => x.id === id); if (!s) return '줄 없음';
+  const lines = s.lines.map(l => Object.assign({}, l, { code: l.code === from ? to : l.code }));
+  const r = slipEdit_({ id: id, lines: lines }, { who: '지훈', role: 'admin' });
+  return r.send.status + ' · ' + JSON.stringify(r.send.check.problems);
 }
