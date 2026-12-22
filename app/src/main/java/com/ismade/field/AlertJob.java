@@ -34,7 +34,7 @@ public class AlertJob extends JobService {
     @Override
     public boolean onStartJob(JobParameters params) {
         new Thread(() -> {
-            try { check(getApplicationContext()); } catch (Exception ignored) { }
+            try { check(getApplicationContext()); } catch (Exception e) { getSharedPreferences("field", MODE_PRIVATE).edit().putString("alertErr", String.valueOf(e)).apply(); }
             jobFinished(params, false);
         }).start();
         return true;
@@ -58,13 +58,13 @@ public class AlertJob extends JobService {
     /** 알림 확인 한 번. 앱을 열 때도 부른다. */
     static void check(Context c) throws Exception {
         SharedPreferences p = c.getSharedPreferences("field", Context.MODE_PRIVATE);
+        p.edit().putLong("alertTryAt", System.currentTimeMillis()).apply();
         String kinds = p.getString("alertKinds", "");
-        if (kinds.isEmpty()) return;
-        String url = p.getString("url", "");
-        if (url.isEmpty()) url = MainActivity.DEFAULT_URL;
-        if (url.isEmpty()) return;
+        if (kinds.isEmpty()) { p.edit().putString("alertErr", "켜 둔 알림이 없어요").apply(); return; }
+        String url = MainActivity.urlFrom(c);
+        if (url.isEmpty()) { p.edit().putString("alertErr", "저장 주소가 없어요").apply(); return; }
         String pin = p.getString("pin", "");
-        if (pin.isEmpty()) return;
+        if (pin.isEmpty()) { p.edit().putString("alertErr", "앱에 번호가 아직 안 들어갔어요").apply(); return; }
         String q = url + (url.contains("?") ? "&" : "?") + "alerts=1&kinds=" + URLEncoder.encode(kinds, "UTF-8") + "&pin=" + URLEncoder.encode(pin, "UTF-8");
         JSONObject j;
         try { j = new JSONObject(MainActivity.http(q, null)); }

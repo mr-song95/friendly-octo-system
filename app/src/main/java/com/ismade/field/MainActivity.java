@@ -162,6 +162,9 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (updater != null) updater.resume();
+        // 29판: 앱을 열 때마다 알림 확인을 한 번 바로 (서비스가 안 돌아도)
+        new Thread(() -> { try { AlertJob.check(getApplicationContext()); } catch (Exception e) { prefs.edit().putString("alertErr", String.valueOf(e)).apply(); } }).start();
+        try { AlertService.start(this); } catch (Exception e) { prefs.edit().putString("alertErr", "알림 서비스 실패: " + e).apply(); }
     }
 
     @Override
@@ -232,15 +235,20 @@ public class MainActivity extends Activity {
         return b.toString("UTF-8");
     }
 
-    String scriptUrl() {
-        String u = prefs.getString("url", "");
+    String scriptUrl() { return urlFrom(this); }
+    /** 저장 주소: 저장해 둔 것 → 빌드에 넣은 것 → 설치파일 안 url.txt (처음 한 번 저장) */
+    static String urlFrom(Context c) {
+        SharedPreferences p = c.getSharedPreferences("field", Context.MODE_PRIVATE);
+        String u = p.getString("url", "");
         if (!u.isEmpty()) return u;
         if (!DEFAULT_URL.isEmpty()) return DEFAULT_URL;
-        // 23판: 설치파일 안에 넣어 둔 저장 주소(assets/url.txt)가 있으면 처음 한 번 그걸 쓴다
-        try (InputStream in = getAssets().open("url.txt")) {
+        try (InputStream in = c.getAssets().open("url.txt")) {
             String a = readAll(in).trim();
-            if (a.startsWith("https://script.google.com/")) { prefs.edit().putString("url", a).apply(); return a; }
+            if (a.startsWith("https://script.google.com/")) { p.edit().putString("url", a).apply(); return a; }
         } catch (Exception ignored) { }
+        return "";
+    }
+catch (Exception ignored) { }
         return "";
     }
 
@@ -318,12 +326,13 @@ public class MainActivity extends Activity {
             prefs.edit().putString("alertKinds", kinds).apply();
             final boolean on = !kinds.isEmpty();
             if (kinds.contains("mail") && !before.contains("mail")) prefs.edit().putBoolean("seeded", false).apply();
-            AlertJob.schedule(MainActivity.this, on);
-            if (on) AlertService.start(MainActivity.this); else AlertService.stop(MainActivity.this);
+            prefs.edit().putLong("setAlertsAt", System.currentTimeMillis()).apply();
+            try { AlertJob.schedule(MainActivity.this, on); } catch (Exception e) { prefs.edit().putString("alertErr", "15분 예약 실패: " + e).apply(); }
+            try { if (on) AlertService.start(MainActivity.this); else AlertService.stop(MainActivity.this); } catch (Exception e) { prefs.edit().putString("alertErr", "알림 서비스 실패: " + e).apply(); }
             if (on && Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 runOnUiThread(() -> requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, PERM + 1));
             }
-            if (on) new Thread(() -> { try { AlertJob.check(MainActivity.this); } catch (Exception ignored) { } }).start();
+            if (on) new Thread(() -> { try { AlertJob.check(MainActivity.this); } catch (Exception e) { prefs.edit().putString("alertErr", String.valueOf(e)).apply(); } }).start();
         }
 
         /** 21판: 이 폰 알림 상태 (권한·마지막 확인·오류) */
@@ -337,6 +346,11 @@ public class MainActivity extends Activity {
                 o.put("kinds", prefs.getString("alertKinds", ""));
                 o.put("pollAt", prefs.getLong("alertPollAt", 0));
                 o.put("err", prefs.getString("alertErr", ""));
+                o.put("hasPin", !prefs.getString("pin", "").isEmpty());
+                o.put("hasUrl", !urlFrom(MainActivity.this).isEmpty());
+                o.put("tryAt", prefs.getLong("alertTryAt", 0));
+                o.put("svcAt", prefs.getLong("svcAt", 0));
+                o.put("setAt", prefs.getLong("setAlertsAt", 0));
                 android.os.PowerManager pm = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
                 o.put("battery", pm == null || pm.isIgnoringBatteryOptimizations(getPackageName()));
                 return o.toString();
