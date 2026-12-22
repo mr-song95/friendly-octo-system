@@ -37,7 +37,6 @@ jobs:
           name: ismade-field-apk
           path: ismade-field-${{ github.run_number }}.apk
       - name: Release
-        if: env.KS_FILE != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "v1.0.${{ github.run_number }}" "ismade-field-${{ github.run_number }}.apk" --title "현장 입력 1.0.${{ github.run_number }}" --notes "현장 입력 앱"
+        run: gh release create "ci-${{ github.run_number }}" "ismade-field-${{ github.run_number }}.apk" --prerelease --title "빌드 ${{ github.run_number }} (서명 전)" --notes "고정 열쇠로 다시 서명하기 전 파일. 설치용 아님"
