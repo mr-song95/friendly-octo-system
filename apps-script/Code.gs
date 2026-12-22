@@ -1245,3 +1245,24 @@ function setupTriggers() {
   UrlFetchApp.fetch('https://api.anthropic.com/v1/models', { muteHttpExceptions: true }); // 바깥 주소 권한도 같이 받기
   return '켜짐';
 }
+
+/** 보내기 직전까지만 해 보는 점검(메일은 안 보냄) */
+function sendDryRun() {
+  const out = []; const s = sendRows_().find(x => x.status === '보내기 대기'); if (!s) return console.log('대기 줄 없음');
+  const step = (n, f) => { const a = Date.now(); try { const r = f(); out.push(n + ' 됨 ' + (Date.now() - a) + 'ms' + (r ? ' ' + r : '')); return true; } catch (e) { out.push(n + ' 실패 ' + (Date.now() - a) + 'ms ' + e); return false; } };
+  let photo, src;
+  step('파일', () => JSON.stringify(slipFile_(s)));
+  step('별칭', () => String(aliasOk_()));
+  step('사진', () => { photo = DriveApp.getFileById(s.fileId).getBlob(); return photo.getBytes().length + 'B'; });
+  step('사진확인', () => { src = aiCheckSrc_(photo); return srcText_(src) + ' ok=' + srcOk_(src); });
+  step('PDF', () => { const p = slipPdf_(photo, '시험.pdf'); return p.getContentType() + ' ' + p.getBytes().length + 'B'; });
+  step('워드', () => slipDocx_(s).getName());
+  console.log(out.join(' / ')); return out.join(' / ');
+}
+
+/** 14판: jpg는 getAs('application/pdf')가 안 돼서, 사진을 한 장짜리 HTML에 넣어 PDF로 만든다 */
+function slipPdf_(photo, name) {
+  const b64 = Utilities.base64Encode(photo.getBytes()); const mime = photo.getContentType() || 'image/jpeg';
+  const html = '<html><head><style>@page{size:A4;margin:8mm}body{margin:0}img{width:100%;height:auto}</style></head><body><img src="data:' + mime + ';base64,' + b64 + '"></body></html>';
+  return HtmlService.createHtmlOutput(html).getAs('application/pdf').setName(name);
+}
