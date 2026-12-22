@@ -84,7 +84,20 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
-        setContentView(web);
+        // 안드로이드 15부터 앱이 폰 상태 표시줄(시계·통신사) 밑까지 그려진다 → 상태바·아래 버튼 줄만큼 띄워서 겹치지 않게
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root.setBackgroundColor(Color.parseColor("#111214"));
+        root.addView(web, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        root.setOnApplyWindowInsetsListener((v, in) -> {
+            int t, b, l, r;
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets i = in.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+                t = i.top; b = i.bottom; l = i.left; r = i.right;
+            } else { t = in.getSystemWindowInsetTop(); b = in.getSystemWindowInsetBottom(); l = in.getSystemWindowInsetLeft(); r = in.getSystemWindowInsetRight(); }
+            v.setPadding(l, t, r, b);
+            return in;
+        });
+        setContentView(root);
         loadUi();
     }
 
@@ -276,6 +289,8 @@ public class MainActivity extends Activity {
             if (on) new Thread(() -> { try { AlertJob.check(MainActivity.this); } catch (Exception ignored) { } }).start();
         }
 
+        @JavascriptInterface
+        public boolean insetsOk() { return true; } // 화면이 상태바 여백을 따로 안 넣게 알려 준다
         @JavascriptInterface
         public void reloadUi() { runOnUiThread(MainActivity.this::loadUi); }
 

@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ismade</title>
-<meta name="ui-version" content="47">
+<meta name="ui-version" content="48">
+<script>try{if(window.Native&&/Android/i.test(navigator.userAgent)&&typeof Native.insetsOk!=="function")document.documentElement.classList.add("andr")}catch(e){}</script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 /* ===== tokens ===== */
@@ -39,6 +40,9 @@ button{cursor:pointer}
 button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 
 /* ===== top bar ===== */
+:root{--sat:env(safe-area-inset-top,0px)}html.andr{--sat:max(env(safe-area-inset-top,0px),36px)}
+header.top{padding-top:var(--sat)}
+header.top::before{content:"";position:absolute;left:0;right:0;top:0;height:var(--sat);background:#111214}
 .top{position:sticky;top:0;z-index:6;background:var(--bg);background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px)}
 .top .wrap{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px var(--pad) 10px}
 .brand{display:flex;align-items:center;gap:10px}
@@ -57,7 +61,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .who.empty{border-color:var(--red);color:var(--red)}
 .rfb{width:36px;height:36px;border-radius:50%;border:1px solid var(--line2);background:var(--surface);font-size:18px;font-weight:700;color:var(--sub);line-height:1;padding:0}
 .rfb.spin{animation:rfspin 1s linear infinite}@keyframes rfspin{to{transform:rotate(360deg)}}
-#ptr{position:fixed;left:50%;top:0;z-index:30;transform:translate(-50%,-60px);display:flex;align-items:center;gap:8px;background:var(--surface);color:var(--sub);box-shadow:var(--lift);border-radius:999px;padding:6px 14px 6px 6px;font-size:13px;font-weight:700;pointer-events:none;transition:transform .2s}
+#ptr{position:fixed;left:50%;top:var(--sat);z-index:30;transform:translate(-50%,-60px);display:flex;align-items:center;gap:8px;background:var(--surface);color:var(--sub);box-shadow:var(--lift);border-radius:999px;padding:6px 14px 6px 6px;font-size:13px;font-weight:700;pointer-events:none;transition:transform .2s}
 #ptr.drag{transition:none}
 #ptr .pc{width:32px;height:32px;border-radius:50%;background:var(--acc-soft);color:var(--acc);display:grid;place-items:center;font-size:18px;font-weight:800;flex:none}
 #ptr .pc i{font-style:normal;display:block;transition:transform .1s}
@@ -66,7 +70,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 button.busy{pointer-events:none;opacity:.85}
 button.busy::before{content:"";display:inline-block;width:14px;height:14px;margin-right:7px;vertical-align:-2px;border-radius:50%;border:2px solid rgba(128,128,128,.35);border-top-color:currentColor;animation:rfspin .7s linear infinite}
 .rfb.busy::before{display:none}
-#busybar{position:fixed;left:0;right:0;top:0;height:3px;z-index:40;overflow:hidden;pointer-events:none;opacity:0;transition:opacity .2s}
+#busybar{position:fixed;left:0;right:0;top:var(--sat);height:3px;z-index:40;overflow:hidden;pointer-events:none;opacity:0;transition:opacity .2s}
 #busybar.on{opacity:1}#busybar::after{content:"";position:absolute;top:0;left:-40%;width:40%;height:100%;background:var(--acc);border-radius:2px;animation:busyslide 1.1s ease-in-out infinite}
 @keyframes busyslide{to{left:100%}}
 
@@ -181,7 +185,7 @@ details.more .in{padding:4px 16px 16px}
 /* toast */
 .pv{position:fixed;inset:0;z-index:20;background:rgba(10,12,14,.94);display:flex;flex-direction:column;color:#fff}
 .pv[hidden]{display:none}
-.pvbar{display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px}
+.pvbar{display:flex;align-items:center;gap:8px;padding:calc(10px + var(--sat)) 12px 10px}
 .pvbar b{flex:1;font-size:15px;line-height:1.3}.pvbar b small{display:block;font-weight:600;opacity:.75;font-size:12px}
 .pvbar button{min-height:44px;padding:0 16px;border-radius:12px;border:0;background:rgba(255,255,255,.16);color:#fff;font-size:15px;font-weight:700}
 .pvbar button:disabled{opacity:.35}
@@ -352,7 +356,7 @@ details.adv summary{cursor:pointer;min-height:48px;display:flex;align-items:cent
 .alrow small{display:block;font-weight:500;color:var(--sub);font-size:12px}
 .alrow input{width:24px;height:24px;accent-color:var(--blue);flex:none}
 
-.lock{position:fixed;inset:0;z-index:20;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px}
+.lock{position:fixed;inset:0;z-index:20;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:calc(24px + var(--sat)) 24px 24px}
 .lock .box{width:100%;max-width:380px;text-align:center}
 .lock .mark{margin:0 auto 16px;width:64px;height:64px;font-size:0;border-radius:16px}
 .lock h2{margin:0 0 6px;font-size:22px}
