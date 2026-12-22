@@ -352,7 +352,7 @@ function uiVer_() {
   const hit = c.get('uiv');
   if (hit) return Number(hit);
   const v = readUi_().version || 0;
-  try { c.put('uiv', String(v), 300); } catch (e) {}
+  try { c.put('uiv', String(v), 30); } catch (e) {}
   return v;
 }
 
@@ -800,7 +800,7 @@ function readUi_() {
     const v = m ? Number(m[1]) : 0;
     if (v > ver) { ver = v; best = html; }
   });
-  try { CacheService.getScriptCache().put('uiv', String(ver), 300); } catch (e) {}
+  try { CacheService.getScriptCache().put('uiv', String(ver), 30); } catch (e) {}
   return { ok: true, html: best, version: ver };
 }
 
