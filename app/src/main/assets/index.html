@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ismade</title>
-<meta name="ui-version" content="57">
+<meta name="ui-version" content="58">
 <script>try{var H=document.documentElement;if(window.Native&&/Android/i.test(navigator.userAgent)){if(typeof Native.insets==="function"){H.classList.add("natI");window.__insets=function(t,b){H.style.setProperty("--sat",(+t||0)+"px");H.style.setProperty("--sab",(+b||0)+"px")};var p=String(Native.insets()).split(",");window.__insets(p[0],p[1])}else if(typeof Native.insetsOk==="function")H.classList.add("nat0");else H.classList.add("andr")}}catch(e){}</script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
@@ -1100,7 +1100,7 @@ const T0=Date.now();let DIAG=[];try{DIAG=JSON.parse(localStorage.getItem('field.
 function diagAdd(d){DIAG.push(d);DIAG=DIAG.slice(-12);try{localStorage.setItem('field.diag',JSON.stringify(DIAG))}catch{}}
 const api={n:0,p:{},
   call(method,body){return new Promise((res,rej)=>{const id='r'+(++api.n);
-    if(method==='GET'){method='POST';body={action:'read',diag:{plat:window.Native?'폰앱':GS()?'PC':'웹',ui:myUiV(),last:DIAG.slice(-8)}}}
+    if(method==='GET'){method='POST';body={action:'read',diag:{plat:window.Native?'폰앱':GS()?'PC':'웹',ui:myUiV(),last:DIAG.slice(-7).concat([{a:'알림상태',app:(()=>{try{return appVer()}catch{return 0}})(),al:(()=>{try{return window.Native&&Native.alertState?JSON.parse(Native.alertState()):null}catch{return null}})(),kinds:(()=>{try{return alertKinds()}catch{return null}})(),pin:!!PIN,me:!!ME}])}}}
     const act=body&&body.action||'';const btn=LASTBTN&&Date.now()-LASTBTN.t<800?LASTBTN.b:null;if(btn&&!btn.classList.contains('rfb'))btn.classList.add('busy');
     api.p[id]={res,rej,t:Date.now(),act,btn};busyOn();
     const payload=JSON.stringify({...body,pin:body&&body.pin!==undefined?body.pin:PIN});
