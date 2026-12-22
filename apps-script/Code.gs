@@ -78,8 +78,19 @@ function setPin_(me, b) {
   return { ok: true, people: people_(), roles: roles_() };
 }
 
-function book_() { return SpreadsheetApp.openById(SHEET_ID); }
-function ledger_() { return SpreadsheetApp.openById(LEDGER_ID); }
+let BOOK_, LEDGER_; // 20판: 한 번 부를 때 시트 파일을 한 번만 연다
+function book_() { return BOOK_ || (BOOK_ = SpreadsheetApp.openById(SHEET_ID)); }
+function ledger_() { return LEDGER_ || (LEDGER_ = SpreadsheetApp.openById(LEDGER_ID)); }
+/* 20판: 새로고침이 느려서 재고·주문·실사·미수금·표를 잠깐(2분) 기억해 둔다. 앱·사진 읽기로 무엇이든 쓰면 바로 새로 계산한다. */
+function gen_() { const c = CacheService.getScriptCache(); let g = c.get('gen'); if (!g) { g = String(Date.now()); try { c.put('gen', g, 21600); } catch (e) {} } return g; }
+function bumpGen_() { try { CacheService.getScriptCache().put('gen', String(Date.now()) + Math.random().toString(36).slice(2, 5), 21600); } catch (e) {} }
+function memo_(name, fn) {
+  const c = CacheService.getScriptCache(), k = 'memo:' + name + ':' + gen_();
+  try { const hit = c.get(k); if (hit) return JSON.parse(hit); } catch (e) {}
+  const v = fn();
+  try { const t = JSON.stringify(v); if (t.length < 95000) c.put(k, t, 120); } catch (e) {}
+  return v;
+}
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 const pad_ = n => ('0' + n).slice(-2);
 
@@ -148,7 +159,7 @@ function readAll_(me) {
   const o = { ok: true, entries: me && me.role === 'online' ? [] : entries, cfg: money_(me) ? cfg : {}, base: base, me: me || null };
   if (me && me.role === 'online') { // 9판: 온라인만 → 품목 이름(코드 맞추기용)과 온라인 출고 표만
     try { const m = master_(); o.master = { items: m.items, dests: [], mats: [], sups: [], prices: [] }; } catch (e) { o.masterError = String(e); }
-    o.tables = tables_(me); try { o.uiv = uiVer_(); } catch (e) {} o.server = 17; try { o.reads = readList_(me); } catch (e) {}
+    o.tables = tables_(me); try { o.uiv = uiVer_(); } catch (e) {} o.server = 18; try { o.reads = readList_(me); } catch (e) {}
     return o;
   }
   if (me) {
@@ -157,14 +168,14 @@ function readAll_(me) {
       o.master = money_(me) ? m : { items: m.items, dests: m.dests, mats: m.mats, sups: m.sups, prices: [] };
     } catch (e) { o.masterError = String(e); }
     if (me.role === 'admin') { o.people = people_(); o.roles = roles_(); o.polls = {}; o.diags = {}; o.people.forEach(x => { try { const v = props_().getProperty('alertPoll:' + x.who); if (v) o.polls[x.who] = JSON.parse(v); const d = props_().getProperty('diag:' + x.who); if (d) o.diags[x.who] = JSON.parse(d); } catch (e) {} }); }
-    if (money_(me)) { try { o.ar = ar_(); } catch (e) { o.arError = String(e); } try { o.sends = sendList_(); } catch (e) { o.sendsError = String(e); } }
+    if (money_(me)) { try { o.ar = memo_('ar', ar_); } catch (e) { o.arError = String(e); } try { o.sends = sendList_(); } catch (e) { o.sendsError = String(e); } }
     if (me.role === 'admin') { o.aiKey = !!aiKey_(); try { o.aliasOk = aliasOk_(); } catch (e) {} }
-    try { o.stock = stock_(); } catch (e) { o.stockError = String(e); }
-    try { o.orders = orders_(); } catch (e) { o.ordersError = String(e); }
-    try { o.count = countView_(); } catch (e) { o.countError = String(e); }
-    o.tables = tables_(me);
+    try { o.stock = memo_('stock', stock_); } catch (e) { o.stockError = String(e); }
+    try { o.orders = memo_('orders', orders_); } catch (e) { o.ordersError = String(e); }
+    try { o.count = memo_('count', countView_); } catch (e) { o.countError = String(e); }
+    o.tables = memo_('tables:' + me.who + ':' + me.role, () => tables_(me));
     try { o.uiv = uiVer_(); } catch (e) {}
-    o.server = 17;
+    o.server = 18;
     try { o.reads = readList_(me); } catch (e) { o.readsError = String(e); }
     try { const v = props_().getProperty('alertPoll:' + me.who); if (v) o.myPoll = JSON.parse(v); } catch (e) {}
   }
@@ -213,6 +224,7 @@ function curMat_(code) {
 }
 /** sign 1 = 넣기, -1 = 취소 줄 */
 function mirror_(e, sign) {
+  bumpGen_();
   if (!MIRROR || e.type === 'photo') return e;
   const L = ledger_();
   const q = sign * (Number(e.qty) || 0);
@@ -820,7 +832,14 @@ function doGet(e) {
 
 function doPost(e) { return handlePost_(e.postData.contents); }
 
+const READ_ONLY = ['read', 'alerts', 'photoView', 'fileView', 'orderMails', 'orderMailFile', 'readPhoto', 'table', 'sendList', 'alertPrefs', 'alertTest'];
 function handlePost_(contents) {
+  let act = ''; try { act = String(JSON.parse(contents).action || ''); } catch (e) {}
+  const w = READ_ONLY.indexOf(act) < 0 && !(act === 'photoDel' && !/"go"\s*:\s*true/.test(contents));
+  if (w) bumpGen_();
+  try { return handlePost0_(contents); } finally { if (w) bumpGen_(); }
+}
+function handlePost0_(contents) {
   let b;
   try { b = JSON.parse(contents); } catch (e) { return out_({ ok: false, error: 'bad' }); }
   let me;
