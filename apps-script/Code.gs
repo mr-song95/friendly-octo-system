@@ -1,4 +1,4 @@
-// 아이에스메이드 현장 입력 앱 저장용 스크립트 (13판)
+// 아이에스메이드 현장 입력 앱 저장용 스크립트 (14판)
 // - 3판: 재고 실사 한꺼번에 입력('실사' 탭에 모아 두기) + 실사 마감(기초재고·시작일, 다시 셀 때는 조정 줄)
 // - 3판: '규칙' 탭으로 여는 범용 읽기·쓰기. 앞으로 새 표 보기·새 입력은 '규칙' 탭에 한 줄 넣고 화면만 바꾸면 되고,
 //        이 스크립트는 다시 배포하지 않아도 된다. 쓰기는 덧붙이기만(장부 규칙: 지우지 않기), 수식(=)은 못 넣는다.
@@ -155,7 +155,7 @@ function readAll_(me) {
       const m = master_();
       o.master = money_(me) ? m : { items: m.items, dests: m.dests, mats: m.mats, sups: m.sups, prices: [] };
     } catch (e) { o.masterError = String(e); }
-    if (me.role === 'admin') { o.people = people_(); o.roles = roles_(); o.polls = {}; o.people.forEach(x => { try { const v = props_().getProperty('alertPoll:' + x.who); if (v) o.polls[x.who] = JSON.parse(v); } catch (e) {} }); }
+    if (me.role === 'admin') { o.people = people_(); o.roles = roles_(); o.polls = {}; o.diags = {}; o.people.forEach(x => { try { const v = props_().getProperty('alertPoll:' + x.who); if (v) o.polls[x.who] = JSON.parse(v); const d = props_().getProperty('diag:' + x.who); if (d) o.diags[x.who] = JSON.parse(d); } catch (e) {} }); }
     if (money_(me)) { try { o.ar = ar_(); } catch (e) { o.arError = String(e); } try { o.sends = sendList_(); } catch (e) { o.sendsError = String(e); } }
     if (me.role === 'admin') { o.aiKey = !!aiKey_(); try { o.aliasOk = aliasOk_(); } catch (e) {} }
     try { o.stock = stock_(); } catch (e) { o.stockError = String(e); }
@@ -163,7 +163,7 @@ function readAll_(me) {
     try { o.count = countView_(); } catch (e) { o.countError = String(e); }
     o.tables = tables_(me);
     try { o.uiv = uiVer_(); } catch (e) {}
-    o.server = 13;
+    o.server = 14;
     try { const v = props_().getProperty('alertPoll:' + me.who); if (v) o.myPoll = JSON.parse(v); } catch (e) {}
   }
   return o;
@@ -829,7 +829,10 @@ function handlePost_(contents) {
   if (me.setup) return out_({ ok: false, error: 'setup' });
   if (b.action === 'setRole') return out_(setRole_(me, b));
   if (me.role === 'online' && ['read', 'alerts', 'alertPrefs', 'alertTest', 'table', 'fileView', 'tableAdd', 'fileAdd'].indexOf(b.action) < 0) return out_({ ok: false, error: '온라인 출고만 쓸 수 있어요' });
-  if (b.action === 'read') return out_(readAll_(me));
+  if (b.action === 'read') { // 14판: 폰·PC가 잰 연결 시간을 사람마다 적어 둔다(지훈님이 설정에서 봄)
+    if (b.diag) try { const d = b.diag; props_().setProperty('diag:' + me.who, JSON.stringify({ at: new Date().toISOString(), plat: String(d.plat || '').slice(0, 10), ui: Number(d.ui) || 0, last: (Array.isArray(d.last) ? d.last : []).slice(-8) }).slice(0, 4000)); } catch (e) {}
+    return out_(readAll_(me));
+  }
   if (b.action === 'alerts') return out_(alerts_(b.kinds, me));
   if (b.action === 'alertPrefs') return out_({ ok: true, kinds: alertPrefs_(me, b.kinds) });
   if (b.action === 'alertTest') return out_({ ok: true, alert: alertTest_(me) });
@@ -1169,7 +1172,7 @@ function slipSend_(b, me) {
       throw new Error('보내기 직전 확인에서 막았어요: ' + srcText_(src));
     }
     const t0 = Date.now();
-    const pdf = photo.getAs('application/pdf').setName('아이에스메이드_신영인더스_출고명세표_' + d.replace(/-/g, '') + (online ? '_온라인' : '') + '.pdf');
+    const pdf = slipPdf_(photo, '아이에스메이드_신영인더스_출고명세표_' + d.replace(/-/g, '') + (online ? '_온라인' : '') + '.pdf'); // 14판: jpg→PDF는 HTML로
     const att = [pdf, slipDocx_(s)];
     const body = '안녕하세요, 아이에스메이드입니다.\n\n' + (online ? '온라인 재고가 부족할 것으로 보여 먼저 생산해 출고한 분량을 보고드립니다.\n' : '') +
       '신영인더스 출고명세표 1장(' + md + ')을 첨부해 보내드립니다.\n품목과 수량은 첨부한 워드 파일에도 정리해 두었습니다.\n확인 부탁드립니다.\n\n감사합니다.\n주식회사 아이에스메이드 송지훈 드림';
