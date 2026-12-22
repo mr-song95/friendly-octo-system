@@ -1628,3 +1628,5 @@ function readDry(fileId, kind) {
   const s = (Date.now() - t) + 'ms ' + r.kind + ' ' + r.date + ' ' + r.status + ' | ' + r.lines.map(l => (l.code || '?') + ' ' + l.qty + ' (' + l.name + ')').join(', ') + ' | 문제: ' + (r.check.problems || []).join(' / ') + ' | 참고: ' + (r.check.info || []).join(' / ');
   console.log(s); return s;
 }
+/** 편집기 점검: 12/18 생산 일보 스캔(PDF)으로 읽기만 해 본다 */
+function readDryProd() { return readDry('1bE_soPQgCqQHqJJlhmJmJgcy8gODBMN6', 'prod'); }
