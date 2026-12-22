@@ -915,6 +915,7 @@ function perfCheck() {
   CacheService.getScriptCache().removeAll(['master3', 'uiv']);
   t('readUi', readUi_); t('master', master_); t('stock', stock_); t('orders', orders_); t('count', countView_);
   t('tables', () => tables_(me)); t('ar', ar_); t('readAll', () => readAll_(me));
+  try { const o = readAll_(me); out.push('크기 전체 ' + JSON.stringify(o).length); Object.keys(o).forEach(k => { const n = JSON.stringify(o[k] === undefined ? null : o[k]).length; if (n > 5000) out.push(k + ' ' + n); }); } catch (e) { out.push('크기 오류 ' + e); }
   t('mail', mailAlerts_); t('due', dueAlerts_); t('stockAl', stockAlerts_); t('rules', () => ruleAlerts_(me));
   console.log(out.join(' / '));
   return out.join(' / ');
