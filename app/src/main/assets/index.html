@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ismade</title>
-<meta name="ui-version" content="55">
+<meta name="ui-version" content="56">
 <script>try{if(window.Native&&/Android/i.test(navigator.userAgent)&&typeof Native.insetsOk!=="function")document.documentElement.classList.add("andr")}catch(e){}</script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
@@ -1593,14 +1593,14 @@ function updCheck(){const v=appVer();
   $('updB').textContent=inApp?APK.what+' 업데이트를 누르면 받기부터 설치 창까지 알아서 해요. 보통 1분 안에 끝나요.'
     :APK.what+' 이번 한 번만 지우고 깔아야 해요(예전 판은 서명 열쇠가 달라요). 기록은 장부에 있어서 그대로예요. 그다음부턴 버튼 하나로 돼요.';
   $('updSt').hidden=inApp;$('updBar').hidden=true;
-  if(!inApp)$('updSt').innerHTML='① 아래 <b>설치파일 받기</b>를 눌러 받기<br>② ismade 아이콘을 길게 눌러 <b>삭제</b><br>③ 알림창이나 <b>내 파일 › 다운로드</b>에서 받은 파일을 눌러 <b>설치</b><br>④ 앱을 열고 내 번호 넣기';
+  if(!inApp)$('updSt').innerHTML='<b style="color:#d64545">설치 누르기 전에 꼭 지금 앱을 먼저 지워야 해요. 안 지우면 "앱이 설치되지 않음"이 떠요.</b><br>① 아래 <b>설치파일 받기</b>를 눌러 받기 (받은 알림은 아직 누르지 말기)<br>② ismade 아이콘을 길게 눌러 <b>삭제</b><br>③ 알림창이나 <b>내 파일 › 다운로드</b>에서 받은 파일을 눌러 <b>설치</b><br>④ 앱을 열고 내 번호 넣기';
   $('updGo').textContent=inApp?'업데이트':'설치파일 받기';$('updGo').href=inApp?'#':APK.url;updShow()}
 window.__apkProg=o=>{$('apkUpd').hidden=false;$('updSt').hidden=false;const bar=o.step==='down';$('updBar').hidden=!bar;if(bar)$('updFill').style.width=(o.pct||0)+'%';
   $('updSt').textContent=o.step==='down'?'설치파일 받는 중 '+(o.pct||0)+'%'+(o.eta?' · 약 '+o.eta+'초 남음':''):o.msg||'';
   if(o.step==='fail'||o.step==='perm'){$('updGo').textContent='업데이트 다시 누르기'}};
 $('updLater').onclick=()=>{try{sessionStorage.setItem('updLater',String(APK.v))}catch{}$('apkUpd').hidden=true};
 $('updGo').onclick=e=>{const v=appVer();if(window.Native&&Native.installApk&&v>=KEYFIX){e.preventDefault();try{Native.installApk(APK.url)}catch(x){toast('업데이트를 시작 못 했어요: '+x)}return}
-  $('updSt').hidden=false};
+  $('updSt').hidden=false;setTimeout(()=>{$('updSt').innerHTML='<b style="color:#d64545">받기가 끝나면, 설치 전에 먼저 ismade 아이콘을 길게 눌러 삭제하세요.</b><br>그다음 알림창이나 <b>내 파일 › 다운로드</b>에서 받은 파일을 눌러 <b>설치</b> → 앱 열고 번호 넣기'},300)};
 updCheck();
 $('s-url').value=window.Native?Native.getUrl():'';
 $('saveUrl').onclick=()=>{if(!window.Native)return;Native.setUrl($('s-url').value.trim());toast('저장 주소를 바꿨어요');if(!PIN)showLock('pin');else refresh()};
