@@ -1,4 +1,4 @@
-// 아이에스메이드 현장 입력 앱 저장용 스크립트 (9판)
+// 아이에스메이드 현장 입력 앱 저장용 스크립트 (10판)
 // - 3판: 재고 실사 한꺼번에 입력('실사' 탭에 모아 두기) + 실사 마감(기초재고·시작일, 다시 셀 때는 조정 줄)
 // - 3판: '규칙' 탭으로 여는 범용 읽기·쓰기. 앞으로 새 표 보기·새 입력은 '규칙' 탭에 한 줄 넣고 화면만 바꾸면 되고,
 //        이 스크립트는 다시 배포하지 않아도 된다. 쓰기는 덧붙이기만(장부 규칙: 지우지 않기), 수식(=)은 못 넣는다.
@@ -155,14 +155,15 @@ function readAll_(me) {
       const m = master_();
       o.master = money_(me) ? m : { items: m.items, dests: m.dests, mats: m.mats, sups: m.sups, prices: [] };
     } catch (e) { o.masterError = String(e); }
-    if (me.role === 'admin') { o.people = people_(); o.roles = roles_(); }
+    if (me.role === 'admin') { o.people = people_(); o.roles = roles_(); o.polls = {}; o.people.forEach(x => { try { const v = props_().getProperty('alertPoll:' + x.who); if (v) o.polls[x.who] = JSON.parse(v); } catch (e) {} }); }
     if (money_(me)) { try { o.ar = ar_(); } catch (e) { o.arError = String(e); } }
     try { o.stock = stock_(); } catch (e) { o.stockError = String(e); }
     try { o.orders = orders_(); } catch (e) { o.ordersError = String(e); }
     try { o.count = countView_(); } catch (e) { o.countError = String(e); }
     o.tables = tables_(me);
     try { o.uiv = uiVer_(); } catch (e) {}
-    o.server = 9;
+    o.server = 10;
+    try { const v = props_().getProperty('alertPoll:' + me.who); if (v) o.myPoll = JSON.parse(v); } catch (e) {}
   }
   return o;
 }
@@ -793,7 +794,9 @@ function doGet(e) {
     if (p.alerts) {
       const me = auth_(p.pin);
       if (!me || me.setup) return out_({ ok: false, error: 'pin' });
-      return out_(alerts_(p.kinds, me));
+      const r = alerts_(p.kinds, me);
+      try { props_().setProperty('alertPoll:' + me.who, JSON.stringify({ at: new Date().toISOString(), kinds: String(p.kinds || ''), n: r.alerts.filter(a => !a.silent).length, test: r.alerts.some(a => a.kind === 'test') })); } catch (e) {}
+      return out_(r);
     }
     if (p.data) return out_({ ok: false, error: 'pin' }); // 읽기는 번호와 함께 POST로만
     const ui = readUi_();
