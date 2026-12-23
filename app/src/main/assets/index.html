@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ismade</title>
-<meta name="ui-version" content="60">
+<meta name="ui-version" content="61">
 <script>try{var H=document.documentElement;if(window.Native&&/Android/i.test(navigator.userAgent)){if(typeof Native.insets==="function"){H.classList.add("natI");window.__insets=function(t,b){H.style.setProperty("--sat",(+t||0)+"px");H.style.setProperty("--sab",(+b||0)+"px")};var p=String(Native.insets()).split(",");window.__insets(p[0],p[1])}else if(typeof Native.insetsOk==="function")H.classList.add("nat0");else H.classList.add("andr")}}catch(e){}</script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
@@ -297,7 +297,7 @@ h2{font-size:17px;font-weight:800;margin:24px 2px 10px}
 #onlKpis{grid-template-columns:repeat(2,minmax(0,1fr))}@media(min-width:700px){#onlKpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .kpis div{padding:14px 14px;border-left:1px solid var(--line)}
 .kpis div:first-child{border-left:0}
-.kpis div{min-width:0}.kpis b{display:block;font-size:clamp(22px,6.5vw,28px);line-height:1.15;font-weight:800;white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums}.kpis b small{font-size:.55em;margin-left:2px;font-weight:800}.kpis b.pre{font-size:18px;color:var(--sub)!important}
+.rdate{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0;padding:8px 10px;border-radius:10px;background:var(--sunk)}.rdate.need{background:var(--amber-soft);outline:2px solid var(--amber)}.rdate label{font-weight:700;display:flex;align-items:center;gap:6px}.rdate input{font:inherit;padding:6px 8px;border:1px solid var(--line2);border-radius:8px;background:var(--surface);color:var(--ink)}.rdate button{padding:6px 12px;min-height:36px}.rdate small{flex-basis:100%;color:var(--amber);font-weight:700}.kpis div{min-width:0}.kpis b{display:block;font-size:clamp(22px,6.5vw,28px);line-height:1.15;font-weight:800;white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums}.kpis b small{font-size:.55em;margin-left:2px;font-weight:800}.kpis b.pre{font-size:18px;color:var(--sub)!important}
 .kpis span{font-size:12px;color:var(--sub);font-weight:700}
 .kpis div:nth-child(1) b{color:var(--blue)}.kpis div:nth-child(2) b{color:var(--green)}
 .brow{display:grid;grid-template-columns:minmax(0,8em) minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;font-size:14px;font-weight:600}
@@ -1459,6 +1459,7 @@ const RKIND={in:'자재 입고',prod:'생산',onl:'온라인 출고',auto:'사�
 function readOptions(r,cur){const L=r.kind==='in'?(M.mats||[]).map(m=>[m[0],m[1]]):(M.items||[]).filter(live).map(i=>[i[0],shortName(i[1])]);
   return (r.kind==='onl'||!cur||!L.some(o=>o[0]===cur)?'<option value="">'+(r.kind==='onl'?'(코드 없이 이름으로)':'코드를 골라 주세요')+'</option>':'')+L.map(o=>`<option value="${esc(o[0])}"${o[0]===cur?' selected':''}>${esc(o[0])} ${esc(o[1])}</option>`).join('')}
 function rdv(id,i,k,d){const x=(RDRAFT[id]||{})[i];return x&&x[k]!==undefined?x[k]:d}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-rdset]');if(!b)return;const [id,d]=b.dataset.rdset.split('|');(RDRAFT[id]=RDRAFT[id]||{}).date=d;renderReads()});
 function renderReads(){const c=$('readCard');if(!c)return;const now=Date.now();const lst=$('readList'),ae=document.activeElement;
   if(lst&&ae&&lst.contains(ae)&&(ae.tagName==='SELECT'||ae.tagName==='INPUT')){RPEND=true;return}RPEND=false;
   (READS||[]).forEach(r=>{if(r.status!=='확인 필요')delete RDRAFT[r.id]});
@@ -1473,10 +1474,13 @@ function renderReads(){const c=$('readCard');if(!c)return;const now=Date.now();c
     if(st==='못 읽음')h+=`<p class="sprob">${esc(r.memo||'못 읽었어요')}</p>`;
     if(st==='이미 있음')h+=`<p class="sinfo">${esc(r.memo||'이미 장부에 있어요')}</p>`;
     const edit=st==='확인 필요';
+    if(edit){const dv=(RDRAFT[r.id]||{}).date||r.date||'';const today=new Date(Date.now()+9*3600e3).toISOString().slice(0,10),yest=new Date(Date.now()-15*3600e3).toISOString().slice(0,10);
+      h+=`<div class="rdate${ck.noDate&&!(RDRAFT[r.id]||{}).date?' need':''}"><label>날짜 <input type="date" data-rd="${id}" value="${esc(dv)}" max="${today}"></label><button class="ghost" data-rdset="${id}|${yest}">어제</button><button class="ghost" data-rdset="${id}|${today}">오늘</button>${ck.noDate?'<small>사진에 날짜가 안 보여요. 그날 날짜를 골라 주세요</small>':''}</div>`}
     if((r.lines||[]).length){h+=`<table class="stbl"><tr><th>${r.kind==='in'?'전표 품명':r.kind==='onl'?'상품':'제품·칸'}</th><th>코드</th><th>수량</th></tr>`+r.lines.map((l,i)=>`<tr><td>${esc(l.name||'')}</td><td>${edit?`<select data-rc="${id}|${i}">${readOptions(r,rdv(r.id,i,'code',l.code))}</select>`:esc(l.code||'')+(l.mat||l.item?'<br><small>'+esc(l.mat||shortName(l.item||''))+'</small>':'')}</td><td>${edit?`<input inputmode="numeric" data-rq="${id}|${i}" value="${esc(rdv(r.id,i,'qty',l.qty===null||l.qty===undefined?'':l.qty))}">`:fmt(l.qty)}</td></tr>`).join('')+`</table>`}
     if(st!=='넣음')(ck.problems||[]).forEach(t=>h+=`<p class="sprob">${esc(t)}</p>`);(ck.info||[]).slice(0,6).forEach(t=>h+=`<p class="sinfo">${esc(t)}</p>`);
     h+=`<div class="sbtns"><button class="ghost" data-rphoto="${id}">사진 보기</button>`;
-    if(edit){h+=`<button class="primary" data-redit="${id}">고친 대로 넣기</button>`;
+    if(edit&&r.kind==='onl'&&(ck.replace||[]).length&&!ck.mode){h+=`<button class="primary" data-rmode="${id}|replace">바꿔 넣기 (앞 기록 취소)</button><button class="ghost" data-rmode="${id}|add">따로 더하기</button>`}
+    else if(edit){h+=`<button class="primary" data-redit="${id}">고친 대로 넣기</button>`;
       if((ck.dup||[]).length||(ck.problems||[]).some(p=>/애매|금액/.test(p)))h+=`<button class="ghost" data-rforce="${id}">${RARM[r.id]==='force'?'한 번 더 누르면 이대로 넣어요':'겹쳐도 그대로 넣기'}</button>`}
     if(st==='못 읽음')h+=`<button class="ghost" data-rread="${id}">다시 읽기</button>`;
     if(edit||st==='못 읽음')h+=`<button class="ghost" data-rskip="${id}">${RARM[r.id]==='skip'?'한 번 더 누르면 안 넣어요':'넣지 않기'}</button>`;
@@ -1509,7 +1513,7 @@ async function pdel(id){const st=PDEL[id]||{};if(st.s==='load'||st.s==='go')retu
 function readLinesFrom(id){const r=READS.find(x=>x.id===id);if(!r)return null;const lines=r.lines.map(l=>({code:l.code,name:l.name,qty:l.qty}));
   $$('[data-rc]').forEach(x=>{const [rid,i]=x.dataset.rc.split('|');if(rid===id)lines[+i].code=x.value});
   $$('[data-rq]').forEach(x=>{const [rid,i]=x.dataset.rq.split('|');if(rid===id){const v=x.value.trim();lines[+i].qty=v===''?null:Number(v.replace(/[^\d]/g,''))}});return lines}
-document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset)return;const k=t.dataset.rc?'rc':t.dataset.rq?'rq':'';if(!k)return;const [a,i]=t.dataset[k].split('|');const d=(RDRAFT[a]=RDRAFT[a]||{});d[i]=Object.assign(d[i]||{},k==='rc'?{code:t.value}:{qty:t.value})});
+document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset)return;if(t.dataset.rd){const d=(RDRAFT[t.dataset.rd]=RDRAFT[t.dataset.rd]||{});d.date=t.value;return}const k=t.dataset.rc?'rc':t.dataset.rq?'rq':'';if(!k)return;const [a,i]=t.dataset[k].split('|');const d=(RDRAFT[a]=RDRAFT[a]||{});d[i]=Object.assign(d[i]||{},k==='rc'?{code:t.value}:{qty:t.value})});
 document.addEventListener('input',e=>{const t=e.target;if(!t||!t.dataset||!t.dataset.rq)return;const [a,i]=t.dataset.rq.split('|');const d=(RDRAFT[a]=RDRAFT[a]||{});d[i]=Object.assign(d[i]||{},{qty:t.value})});
 document.addEventListener('focusout',()=>setTimeout(()=>{if(!RPEND)return;const l=$('readList'),ae=document.activeElement;if(l&&ae&&l.contains(ae)&&(ae.tagName==='SELECT'||ae.tagName==='INPUT'))return;renderReads()},0));
 function readApplyJ(j){if(!j)return;if(j.entries)apply(j);else if(j.reads){READS=j.reads;renderReads()}}
@@ -1522,10 +1526,10 @@ async function readKick(id){if(RKICK[id])return;RKICK[id]=1;renderReads();const 
       RKICK[id]=1;renderReads();for(let k=0;k<12;k++){await new Promise(r=>setTimeout(r,10000));try{await refresh()}catch{}const r=(READS||[]).find(x=>x.id===id||x.photoId===id);if(r&&r.status!=='읽는 중'){RKICK[id]=2;renderReads();readDoneToast(r);alertKick();return}}RKICK[id]=2}
     else toast('사진 읽기: '+m.replace(/^Error: /,''))}
   renderReads()}
-async function readAct(kind,id){const map={edit:'readEdit',force:'readEdit',skip:'readSkip',read:'readRun'};
+async function readAct(kind,id,mode){const map={edit:'readEdit',force:'readEdit',skip:'readSkip',read:'readRun'};
   if((kind==='force'||kind==='skip')&&RARM[id]!==kind){RARM[id]=kind;renderReads();setTimeout(()=>{if(RARM[id]===kind){delete RARM[id];renderReads()}},6000);return}
-  delete RARM[id];const body={action:map[kind],id};if(kind==='edit'||kind==='force'){body.lines=readLinesFrom(id);if(kind==='force')body.force=true;
-    if(body.lines&&body.lines.some(l=>!l.code)){toast('코드를 골라 주세요. 비어 있는 줄이 있어요');renderReads();return}}if(kind==='read'){body.again=true;RKICK[id]=1;renderReads()}
+  delete RARM[id];const body={action:map[kind],id};if(kind==='edit'||kind==='force'){body.lines=readLinesFrom(id);if(kind==='force')body.force=true;const rr=(READS||[]).find(x=>x.id===id)||{};const dd=(RDRAFT[id]||{}).date;if(dd)body.date=dd;if(mode)body.mode=mode;
+    if(rr.kind!=='onl'&&body.lines&&body.lines.some(l=>!l.code)){toast('코드를 골라 주세요. 비어 있는 줄이 있어요');renderReads();return}}if(kind==='read'){body.again=true;RKICK[id]=1;renderReads()}
   try{const j=await api.call('POST',body);readApplyJ(j);RKICK[id]=2;const r=j&&j.read;if(kind==='skip')toast('넣지 않기로 했어요');else readDoneToast(r);alertKick()}
   catch(e){RKICK[id]=2;toast(String(e&&e.message||e).replace(/^Error: /,''))}renderReads()}
 async function pvShowRead(id){const rid=id.slice(2),body=$('pvBody');$('pvPrev').hidden=$('pvNext').hidden=true;$('pvT').innerHTML='올린 사진<small>불러오는 중…</small>';body.innerHTML='<p><span class="rspin"></span>사진 불러오는 중…</p>';
@@ -1534,7 +1538,7 @@ async function pvShowRead(id){const rid=id.slice(2),body=$('pvBody');$('pvPrev')
   catch(e){if(PV.ids[PV.i]!==id)return;body.innerHTML=`<p>${esc(String(e&&e.message||e))}</p>`}}
 $('readCard').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.pdel){pdel(d.pdel);return}
-  if(d.rphoto)pvOpen(['r:'+d.rphoto],0);else if(d.redit)readAct('edit',d.redit);else if(d.rforce)readAct('force',d.rforce);else if(d.rskip)readAct('skip',d.rskip);else if(d.rread)readAct('read',d.rread);
+  if(d.rphoto)pvOpen(['r:'+d.rphoto],0);else if(d.redit)readAct('edit',d.redit);else if(d.rmode){const [i,m]=d.rmode.split('|');readAct('edit',i,m)}else if(d.rforce)readAct('force',d.rforce);else if(d.rskip)readAct('skip',d.rskip);else if(d.rread)readAct('read',d.rread);
   else if(d.rok){RHIDE.add(d.rok);ls.set('field.rhide',JSON.stringify([...RHIDE].slice(-200)));renderReads()}});
 /* 앱이 열려 있는 동안 1분마다 폰 알림을 한 번 더 확인(닫혀 있으면 안드로이드가 15분마다) */
 function alertKick(){try{if(window.Native&&Native.setAlerts&&PIN&&ME){const k=alertKinds();let kk=money()?k:k.filter(x=>x!=='mail');if(kk.length&&!kk.some(x=>/^(mail|due|stock)$/.test(x)))kk=kk.concat('due');if(kk.length)Native.setAlerts(JSON.stringify({kinds:kk,pin:PIN}))}else if(WEB())webAlerts()}catch{}}

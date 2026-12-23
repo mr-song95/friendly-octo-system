@@ -159,7 +159,7 @@ function readAll_(me) {
   const o = { ok: true, entries: me && me.role === 'online' ? [] : entries, cfg: money_(me) ? cfg : {}, base: base, me: me || null };
   if (me && me.role === 'online') { // 9판: 온라인만 → 품목 이름(코드 맞추기용)과 온라인 출고 표만
     try { const m = master_(); o.master = { items: m.items, dests: [], mats: [], sups: [], prices: [] }; } catch (e) { o.masterError = String(e); }
-    o.tables = tables_(me); try { o.uiv = uiVer_(); } catch (e) {} o.server = 19; try { o.reads = readList_(me); } catch (e) {}
+    o.tables = tables_(me); try { o.uiv = uiVer_(); } catch (e) {} o.server = 20; try { o.reads = readList_(me); } catch (e) {}
     return o;
   }
   if (me) {
@@ -175,7 +175,7 @@ function readAll_(me) {
     try { o.count = memo_('count', countView_); } catch (e) { o.countError = String(e); }
     o.tables = memo_('tables:' + me.who + ':' + me.role, () => tables_(me));
     try { o.uiv = uiVer_(); } catch (e) {}
-    o.server = 19;
+    o.server = 20;
     try { o.reads = readList_(me); } catch (e) { o.readsError = String(e); }
     try { const v = props_().getProperty('alertPoll:' + me.who); if (v) o.myPoll = JSON.parse(v); } catch (e) {}
   }
@@ -1457,11 +1457,12 @@ function readCheck_(r, a, keepSrc) {
     if (a.unclear) info.push('읽으면서 애매했던 점: ' + a.unclear);
     ck.readAt = new Date().toISOString();
     r.lines = (a.lines || []).map(l => ({ name: String(l.name || ''), code: newCode_(l.code), qty: l.qty === null || l.qty === undefined ? null : Number(l.qty), price: l.price === undefined ? null : l.price, amount: l.amount === undefined ? null : l.amount, unclear: !!l.unclear, note: String(l.note || '') }));
-    if (a.date && /^\d{4}-\d\d-\d\d$/.test(a.date)) r.date = a.date;
+    if (a.date && /^\d{4}-\d\d-\d\d$/.test(a.date)) r.date = a.date; else { ck.noDate = true; if (r.date) info.push('사진에 날짜가 안 보여 올릴 때 고른 날짜(' + r.date + ')로 넣어요. 다르면 날짜 칸에서 바꿔 주세요'); }
   }
   if (kind === 'out' || kind === 'etc') { ck.kind = kind; return Object.assign(r, { kind: r.kind === 'auto' ? 'auto' : r.kind, check: ck, status: '해당 없음', memo: kind === 'out' ? '출고명세표예요. 대동 보내기·저녁 확인에서 처리해요' : '자재 전표·생산 일보가 아니에요' }); }
   r.kind = kind;
-  if (!r.date) { r.date = seoul_(new Date(Date.parse(r.at) || Date.now()), 'yyyy-MM-dd'); info.push('서류 날짜가 안 보여 올린 날(' + r.date + ')로 넣어요'); }
+  if (!r.date) { r.date = seoul_(new Date(Date.parse(r.at) || Date.now()), 'yyyy-MM-dd'); ck.noDate = true; ck.dateGuess = true; info.push('서류에 날짜가 안 보여요. 날짜 칸에서 그날 날짜를 골라 주세요(지금은 올린 날 ' + r.date + ')'); }
+  if (ck.dateGuess && !keepSrc) problems.push('날짜를 확인해 주세요');
   if (r.date > seoul_(new Date(Date.now() + 86400000), 'yyyy-MM-dd')) problems.push('날짜가 앞날이에요(' + r.date + ')');
   if (!r.lines.length) problems.push('읽은 줄이 없어요');
   r.lines.forEach(l => {
@@ -1487,7 +1488,14 @@ function readCheck_(r, a, keepSrc) {
     } else if (kind === 'onl') {
       const t = tableRead_(ruleOf_('온라인 출고'), { who: '지훈', role: 'admin' }).rows; const have = {};
       t.forEach(x => { if (String(x[0]).slice(0, 10) !== r.date || String(x[1]) !== r.seller) return; const k = String(x[2] || x[3]); have[k] = (have[k] || 0) + (Number(x[4]) || 0); });
-      r.lines.forEach(l => { const k = l.code || l.name; if (have[k] > 0) ck.dup.push(k + ' ' + have[k] + '개'); });
+      const prev = Object.keys(have).filter(k => have[k] > 0);
+      ck.replace = prev.map(k => k + ' ' + have[k] + '개');
+      if (prev.length) {
+        const head = '장부에 ' + r.date + ' ' + r.seller + ' 출고가 이미 있어요(' + ck.replace.join(', ') + ').';
+        if (ck.mode === 'replace') info.unshift(head + ' 앞 기록을 취소하고 이 내용으로 바꿔 넣어요. 두 번 빠지지 않아요');
+        else if (ck.mode === 'add') info.unshift(head + ' 같은 날 따로 나간 것으로 더해서 넣어요');
+        else problems.push(head + ' 같은 사진이면 \'바꿔 넣기\', 그날 따로 더 나간 거면 \'따로 더하기\'를 눌러 주세요');
+      }
     }
   } catch (e) { info.push('장부 겹침 확인을 못 했어요: ' + e); }
   if (ck.dup.length) problems.push('장부에 같은 날(' + r.date + ') 같은 코드가 이미 있어요: ' + ck.dup.join(', ') + '. 같은 서류면 넣지 마세요');
@@ -1503,7 +1511,12 @@ function readApply_(r, who) {
     const m = master_(); const items = new Map(m.items.map(x => [x[0], x])), mats = new Map(m.mats.map(x => [x[0], x])), sups = new Map(m.sups.map(x => [x[0], x]));
     const url = 'https://drive.google.com/file/d/' + r.fileId + '/view'; const by = r.by || '사진'; const done = [];
     if (r.kind === 'onl') {
-      const rows = r.lines.map(l => [r.date, r.seller || '홈앤써(신영)', l.code || '', l.name || l.code, Number(l.qty) || 0, '사진·파일 읽음 · ' + r.name, '', '', '']);
+      const seller = r.seller || '홈앤써(신영)';
+      // 24판: 같은 날·같은 거래처 기록이 이미 있으면 그만큼 빼는 줄(-)을 먼저 넣어 앞 기록을 취소하고 새 내용으로 바꾼다 (줄은 지우지 않음)
+      const prev = {}; try { tableRead_(ruleOf_('온라인 출고'), { who: '지훈', role: 'admin' }).rows.forEach(x => { if (String(x[0]).slice(0, 10) !== r.date || String(x[1]) !== seller) return; const k = String(x[2]) + '|' + String(x[3]); prev[k] = (prev[k] || 0) + (Number(x[4]) || 0); }); } catch (e) {}
+      if (!(r.check && r.check.mode === 'replace')) Object.keys(prev).forEach(k => delete prev[k]); // '바꿔 넣기'를 고른 때만 앞 기록 취소
+      const cancel = Object.keys(prev).filter(k => prev[k] !== 0).map(k => { const [c, n] = k.split('|'); return [r.date, seller, c, n, -prev[k], '바꿔 넣음: 앞 기록 취소 · ' + r.name, '', '', '']; });
+      const rows = cancel.concat(r.lines.map(l => [r.date, seller, l.code || '', l.name || l.code, Number(l.qty) || 0, '사진·파일 읽음 · ' + r.name, '', '', '']));
       tableWrite_({ name: '온라인 출고', id: 'R' + r.id, rows: rows }, { who: by, role: 'staff' });
       r.lines.forEach((l, i) => done.push('R' + r.id + '#' + i));
     } else {
@@ -1563,6 +1576,7 @@ function readEdit_(b, me) {
   }
   if (b.date && /^\d{4}-\d\d-\d\d$/.test(b.date)) r.date = b.date;
   if (b.supCode !== undefined && r.kind === 'in') r.check.supCode = String(b.supCode);
+  if (r.kind === 'onl' && (b.mode === 'replace' || b.mode === 'add')) r.check.mode = b.mode;
   r = readCheck_(r, null, true);
   const hard = (r.check.problems || []).filter(p => !/이미 있어요|애매해요|금액/.test(p));
   if (b.force && !hard.length) r.status = '넣는 중';
