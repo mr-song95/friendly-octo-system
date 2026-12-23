@@ -159,7 +159,7 @@ function readAll_(me) {
   const o = { ok: true, entries: me && me.role === 'online' ? [] : entries, cfg: money_(me) ? cfg : {}, base: base, me: me || null };
   if (me && me.role === 'online') { // 9판: 온라인만 → 품목 이름(코드 맞추기용)과 온라인 출고 표만
     try { const m = master_(); o.master = { items: m.items, dests: [], mats: [], sups: [], prices: [] }; } catch (e) { o.masterError = String(e); }
-    o.tables = tables_(me); try { o.uiv = uiVer_(); } catch (e) {} o.server = 23; try { o.reads = readList_(me); } catch (e) {}
+    o.tables = tables_(me); try { o.uiv = uiVer_(); } catch (e) {} o.server = 24; try { o.reads = readList_(me); } catch (e) {}
     return o;
   }
   if (me) {
@@ -175,7 +175,7 @@ function readAll_(me) {
     try { o.count = memo_('count', countView_); } catch (e) { o.countError = String(e); }
     o.tables = memo_('tables:' + me.who + ':' + me.role, () => tables_(me));
     try { o.uiv = uiVer_(); } catch (e) {}
-    o.server = 23;
+    o.server = 24;
     try { o.reads = readList_(me); } catch (e) { o.readsError = String(e); }
     try { const v = props_().getProperty('alertPoll:' + me.who); if (v) o.myPoll = JSON.parse(v); } catch (e) {}
   }
@@ -1654,6 +1654,14 @@ function readPhoto_(b, me) {
 // 25판: 돈 못 보는 사람에게는 단가·금액과 그 숫자가 든 문구를 빼고 준다 (사진 읽기 결과·목록·알림 모두)
 function readPub_(r, me) {
   const o = Object.assign({}, r); delete o.row;
+  if (o.kind === 'onl' && o.check && o.status !== '넣음') { // 28판: 이미 올라온 카드에도 단종 예정(알대) 처리
+    const c = Object.assign({}, o.check), isD = t => DISCONT_.some(w => String(t).indexOf(w + ':') === 0);
+    if ((c.problems || []).some(isD) || (c.info || []).some(t => isD(t) && /코드를 못 찾아/.test(t))) {
+      c.problems = (c.problems || []).filter(t => !isD(t));
+      c.info = (c.info || []).filter(t => !isD(t)).concat(DISCONT_.filter(w => (o.lines || []).some(l => String(l.name || '').indexOf(w) >= 0)).map(w => w + ': 단종 예정 품목이라 코드 없이 이름으로 넣어요'));
+      o.check = c;
+    }
+  }
   if (money_(me)) return o;
   o.lines = (o.lines || []).map(l => { const x = Object.assign({}, l); delete x.price; delete x.amount; return x; });
   if (o.check) { const c = Object.assign({}, o.check); const clean = a => (a || []).filter(t => !/단가|금액/.test(String(t))); c.problems = clean(c.problems); c.info = clean(c.info); o.check = c; }

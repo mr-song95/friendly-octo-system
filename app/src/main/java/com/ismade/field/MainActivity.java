@@ -65,7 +65,8 @@ public class MainActivity extends Activity {
         s.setSupportMultipleWindows(false);
         s.setMediaPlaybackRequiresUserGesture(true);
 
-        web.addJavascriptInterface(new Bridge(), "Native");
+        bridge = new Bridge();
+        web.addJavascriptInterface(bridge, "Native");
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -162,6 +163,8 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (updater != null) updater.resume();
+        // 32판: 화면 새 판도 앱이 열릴 때마다 직접 확인한다 (화면 쪽 코드가 옛 판이어도)
+        try { if (bridge != null) bridge.checkUi(); } catch (Exception ignored) { }
         // 29판: 앱을 열 때마다 알림 확인을 한 번 바로 (서비스가 안 돌아도)
         new Thread(() -> { try { AlertJob.check(getApplicationContext()); } catch (Exception e) { prefs.edit().putString("alertErr", String.valueOf(e)).apply(); } }).start();
         try { AlertService.start(this); } catch (Exception e) { prefs.edit().putString("alertErr", "알림 서비스 실패: " + e).apply(); }
@@ -250,6 +253,7 @@ public class MainActivity extends Activity {
     }
 
 
+    Bridge bridge;
     class Bridge {
         @JavascriptInterface
         public String getUrl() { return scriptUrl(); }
@@ -290,13 +294,15 @@ public class MainActivity extends Activity {
                 try {
                     String u = scriptUrl();
                     if (u.isEmpty()) return;
+                    prefs.edit().putLong("uiTryAt", System.currentTimeMillis()).apply();
                     JSONObject j = new JSONObject(http(u + (u.contains("?") ? "&" : "?") + "ui=1", null));
                     String html = j.optString("html", "");
-                    int v = versionOf(html);
-                    if (v <= versionOf(bestUi()) || html.length() > 3_000_000 || !html.contains("</html>")) return;
+                    int v = versionOf(html), have = versionOf(bestUi());
+                    if (v <= have || html.length() > 3_000_000 || !html.contains("</html>")) { prefs.edit().putString("uiCheck", "server " + v + " / phone " + have).apply(); return; }
                     try (FileOutputStream o = new FileOutputStream(cacheFile())) { o.write(html.getBytes(StandardCharsets.UTF_8)); }
+                    prefs.edit().putString("uiCheck", "got " + v + " (was " + have + ")").apply();
                     runOnUiThread(() -> web.evaluateJavascript("window.__uiReady&&window.__uiReady(" + v + ")", null));
-                } catch (Exception ignored) { }
+                } catch (Throwable e) { prefs.edit().putString("uiCheck", "error " + e).apply(); }
             }).start();
         }
 
@@ -348,6 +354,9 @@ public class MainActivity extends Activity {
                 o.put("tryAt", prefs.getLong("alertTryAt", 0));
                 o.put("svcAt", prefs.getLong("svcAt", 0));
                 o.put("setAt", prefs.getLong("setAlertsAt", 0));
+                o.put("uiCheck", prefs.getString("uiCheck", ""));
+                o.put("uiTryAt", prefs.getLong("uiTryAt", 0));
+                o.put("uiHave", versionOf(bestUi()));
                 android.os.PowerManager pm = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
                 o.put("battery", pm == null || pm.isIgnoringBatteryOptimizations(getPackageName()));
                 return o.toString();
