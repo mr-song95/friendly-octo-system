@@ -159,7 +159,7 @@ function readAll_(me) {
   const o = { ok: true, entries: me && me.role === 'online' ? [] : entries, cfg: money_(me) ? cfg : {}, base: base, me: me || null };
   if (me && me.role === 'online') { // 9판: 온라인만 → 품목 이름(코드 맞추기용)과 온라인 출고 표만
     try { const m = master_(); o.master = { items: m.items, dests: [], mats: [], sups: [], prices: [] }; } catch (e) { o.masterError = String(e); }
-    o.tables = tables_(me); try { o.uiv = uiVer_(); } catch (e) {} o.server = 21; try { o.reads = readList_(me); } catch (e) {}
+    o.tables = tables_(me); try { o.uiv = uiVer_(); } catch (e) {} o.server = 22; try { o.reads = readList_(me); } catch (e) {}
     return o;
   }
   if (me) {
@@ -169,13 +169,13 @@ function readAll_(me) {
     } catch (e) { o.masterError = String(e); }
     if (me.role === 'admin') { o.people = people_(); o.roles = roles_(); o.polls = {}; o.diags = {}; o.people.forEach(x => { try { const v = props_().getProperty('alertPoll:' + x.who); if (v) o.polls[x.who] = JSON.parse(v); const d = props_().getProperty('diag:' + x.who); if (d) o.diags[x.who] = JSON.parse(d); } catch (e) {} }); }
     if (money_(me)) { try { o.ar = memo_('ar', ar_); } catch (e) { o.arError = String(e); } try { o.sends = sendList_(); } catch (e) { o.sendsError = String(e); } }
-    if (me.role === 'admin') { o.aiKey = !!aiKey_(); try { o.aliasOk = aliasOk_(); } catch (e) {} }
+    if (me.role === 'admin') { o.aiKey = !!aiKey_(); try { o.aliasOk = aliasOk_(); } catch (e) {} o.changes = changeList_(); }
     try { o.stock = memo_('stock', stock_); } catch (e) { o.stockError = String(e); }
     try { o.orders = memo_('orders', orders_); } catch (e) { o.ordersError = String(e); }
     try { o.count = memo_('count', countView_); } catch (e) { o.countError = String(e); }
     o.tables = memo_('tables:' + me.who + ':' + me.role, () => tables_(me));
     try { o.uiv = uiVer_(); } catch (e) {}
-    o.server = 21;
+    o.server = 22;
     try { o.reads = readList_(me); } catch (e) { o.readsError = String(e); }
     try { const v = props_().getProperty('alertPoll:' + me.who); if (v) o.myPoll = JSON.parse(v); } catch (e) {}
   }
@@ -223,6 +223,31 @@ function curMat_(code) {
   return s ? s[1] : 0;
 }
 /** sign 1 = 넣기, -1 = 취소 줄 */
+/* 26판: 누가 언제 무엇을 고치고 지웠는지 앱 책 '고친 기록' 탭에 남긴다 (줄은 지우지 않고 쌓기만) */
+const CHG_HEAD = ['id', '시각', '누가', '무엇', '기록 id', '날짜', '품목', '수량 전', '수량 후', '전 (원래 값)', '후', '되돌림'];
+function chgSheet_() { const b = book_(); let sh = b.getSheetByName('고친 기록'); if (!sh) { sh = b.insertSheet('고친 기록'); sh.appendRow(CHG_HEAD); } return sh; }
+function changeLog_(me, what, before, after) {
+  try {
+    const e = before || after || {};
+    chgSheet_().appendRow(['c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), new Date().toISOString(), me && me.who || '', what, e.id || '', e.date || '', (e.code || '') + ' ' + (e.name || e.mat || ''),
+      before ? before.qty : '', after ? after.qty : '', before ? JSON.stringify(before) : '', after ? JSON.stringify(after) : '', '']);
+  } catch (x) {}
+}
+function changeList_() {
+  try { const v = chgSheet_().getDataRange().getValues().slice(1); return v.slice(-40).reverse().map(r => ({ cid: String(r[0]), at: String(r[1]), who: String(r[2]), what: String(r[3]), id: String(r[4]), date: String(r[5]).slice(0, 10), item: String(r[6]), q0: r[7], q1: r[8], undone: String(r[11] || '') })); } catch (e) { return []; }
+}
+function undoChange_(me, sh, cid) {
+  const cs = chgSheet_(); const v = cs.getDataRange().getValues(); let k = -1;
+  for (let i = 1; i < v.length; i++) if (String(v[i][0]) === cid) { k = i; break; }
+  if (k < 0) throw new Error('그 고친 기록을 찾지 못했어요');
+  if (String(v[k][11] || '')) throw new Error('이미 되돌렸어요');
+  const what = String(v[k][3]); const before = v[k][9] ? JSON.parse(v[k][9]) : null;
+  if (!before || (what !== '고침' && what !== '지움')) throw new Error('되돌릴 수 없는 기록이에요');
+  const n = findRow_(sh, before.id);
+  if (n > 0) { const cur = objOf_(sh.getRange(n, 1, 1, COLS.length).getValues()[0]); mirror_(cur, -1); const row = mirror_(Object.assign({}, before), 1); sh.getRange(n, 1, 1, COLS.length).setValues([rowOf_(row)]); changeLog_(me, '되돌림', cur, row); }
+  else { const row = mirror_(Object.assign({}, before), 1); sh.appendRow(rowOf_(row)); changeLog_(me, '되돌림', null, row); }
+  cs.getRange(k + 1, 12).setValue(me.who + ' ' + new Date().toISOString());
+}
 function mirror_(e, sign) {
   bumpGen_();
   if (!MIRROR || e.type === 'photo') return e;
@@ -909,12 +934,18 @@ function handlePost0_(contents) {
         mirror_(old, -1);
         const row = mirror_(Object.assign({}, b.row), 1);
         sh.getRange(n, 1, 1, COLS.length).setValues([rowOf_(row)]);
+        changeLog_(me, '고침', old, row);
       }
+    } else if (b.action === 'undoChange') {
+      if (!me || me.role !== 'admin') throw new Error('되돌리기는 지훈님만 할 수 있어요');
+      undoChange_(me, sh, String(b.cid || ''));
     } else if (b.action === 'delete') {
       const n = findRow_(sh, b.id);
       if (n > 0) {
-        mirror_(objOf_(sh.getRange(n, 1, 1, COLS.length).getValues()[0]), -1);
+        const old = objOf_(sh.getRange(n, 1, 1, COLS.length).getValues()[0]);
+        mirror_(old, -1);
         sh.deleteRow(n);
+        changeLog_(me, '지움', old, null);
       }
     } else if (b.action === 'photo') {
       if (findRow_(sh, b.id) < 0) {
