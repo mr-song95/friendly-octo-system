@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ismade</title>
-<meta name="ui-version" content="59">
+<meta name="ui-version" content="60">
 <script>try{var H=document.documentElement;if(window.Native&&/Android/i.test(navigator.userAgent)){if(typeof Native.insets==="function"){H.classList.add("natI");window.__insets=function(t,b){H.style.setProperty("--sat",(+t||0)+"px");H.style.setProperty("--sab",(+b||0)+"px")};var p=String(Native.insets()).split(",");window.__insets(p[0],p[1])}else if(typeof Native.insetsOk==="function")H.classList.add("nat0");else H.classList.add("andr")}}catch(e){}</script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
@@ -297,7 +297,7 @@ h2{font-size:17px;font-weight:800;margin:24px 2px 10px}
 #onlKpis{grid-template-columns:repeat(2,minmax(0,1fr))}@media(min-width:700px){#onlKpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .kpis div{padding:14px 14px;border-left:1px solid var(--line)}
 .kpis div:first-child{border-left:0}
-.kpis b{display:block;font-size:clamp(22px,6.5vw,28px);line-height:1.15;font-weight:800}
+.kpis div{min-width:0}.kpis b{display:block;font-size:clamp(22px,6.5vw,28px);line-height:1.15;font-weight:800;white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums}.kpis b small{font-size:.55em;margin-left:2px;font-weight:800}.kpis b.pre{font-size:18px;color:var(--sub)!important}
 .kpis span{font-size:12px;color:var(--sub);font-weight:700}
 .kpis div:nth-child(1) b{color:var(--blue)}.kpis div:nth-child(2) b{color:var(--green)}
 .brow{display:grid;grid-template-columns:minmax(0,8em) minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;font-size:14px;font-weight:600}
@@ -839,12 +839,12 @@ function cmDetail(x){const{have}=cmHave();const T=matTables();const mo=money()&&
 function renderCanMake(){const box=$('canMake');if(!box)return;if(!ST){box.hidden=true;return}bomLoad();box.hidden=false;const L=canMakeList();
   if(!L){$('cmNote').textContent='';$('cmList').innerHTML=`<div class="empty">${BOMC.busy?'부품표 불러오는 중…':/unknown action/.test(BOMC.err)?'장부 저장 스크립트를 바꾸면 보여요':/규칙 없음/.test(BOMC.err)?'장부에 부품표 연결을 준비 중이에요':BOMC.err?'인터넷이 되면 보여요':'부품표 불러오는 중…'}</div>`;$('cmMore').hidden=true;return}
   if(!L.length){$('cmNote').textContent='';$('cmList').innerHTML='<div class="empty">실사 수량이 들어가면 보여요</div>';$('cmMore').hidden=true;return}
-  const ok=L.filter(x=>x.n>0).length;$('cmNote').textContent=`${L.length}가지 중 ${ok}가지 가능${testMode()?' · 시험 계산':''}`;
+  const ok=L.filter(x=>x.n>0).length;const preC=testMode();$('cmNote').textContent=preC?`${L.length}가지 · 실사 전이라 대수는 아직 안 셈`:`${L.length}가지 중 ${ok}가지 가능`;
   const toks=String(S.cmQ||'').trim().toLowerCase().split(/\s+/).filter(Boolean);
   const F=toks.length?L.filter(x=>{const h=(x.code+' '+x.name).toLowerCase();return toks.every(t=>h.includes(t))}):L;
   const show=S.cmAll||toks.length?F.slice(0,60):F.slice(0,8);
   $('cmList').innerHTML=show.length?show.map(x=>{const lm=x.lim?mat(x.lim.m):null;const ln=x.lim?(lm&&lm[1]||x.lim.m):'';const open=S.cmOpen===x.code;
-    return `<div class="st cmrow${open?' open':''}" data-cm="${esc(x.code)}" role="button" tabindex="0" aria-expanded="${open}"><div><div class="c">${esc(x.code)} <span style="font-weight:700">${esc(shortName(x.name))}</span></div><div class="n">${x.lim?`막는 자재: ${esc(ln)} (재고 ${fmt(x.lim.h)}, 1대 ${fmt(x.lim.q)})`:''} · 눌러서 자재 보기</div></div>${x.n>0?'<span class="pill ok">가능</span>':'<span class="pill low">못 만듦</span>'}<div class="v">${fmt(x.n)}<small>대</small></div></div>${open?cmDetail(x):''}`}).join(''):'<div class="empty">맞는 제품이 없어요</div>';
+    return `<div class="st cmrow${open?' open':''}" data-cm="${esc(x.code)}" role="button" tabindex="0" aria-expanded="${open}"><div><div class="c">${esc(x.code)} <span style="font-weight:700">${esc(shortName(x.name))}</span></div><div class="n">${x.lim&&!preC?`막는 자재: ${esc(ln)} (재고 ${fmt(x.lim.h)}, 1대 ${fmt(x.lim.q)}) · `:''}눌러서 자재 보기</div></div>${preC?'<span class="pill">실사 전</span><div class="v">-</div>':(x.n>0?'<span class="pill ok">가능</span>':'<span class="pill low">못 만듦</span>')+`<div class="v">${fmt(x.n)}<small>대</small></div>`}</div>${open?cmDetail(x):''}`}).join(''):'<div class="empty">맞는 제품이 없어요</div>';
   $('cmMore').hidden=toks.length>0||L.length<=8;$('cmMore').textContent=S.cmAll?'접기':`모두 보기 (${L.length}가지)`}
 $('cmQ').addEventListener('input',()=>{S.cmQ=$('cmQ').value;renderCanMake()});
 $('cmList').addEventListener('click',ev=>{const r=ev.target.closest('[data-cm]');if(!r)return;S.cmOpen=S.cmOpen===r.dataset.cm?'':r.dataset.cm;renderCanMake()});
@@ -1033,7 +1033,7 @@ function renderMat(){const T=matTables();const mo=money()&&T.hasP;const st=start
   const d=countDoneLast();
   $('matNotice').hidden=st&&!testMode();$('matNotice').textContent=testMode()?TEST_MSG():d?`${d.date} 실사 수량이 들어갔어요. ${ST&&ST.start}부터 입고·생산이 반영돼요.`:'기초재고는 12월 말 실사 수량으로 들어가요. 실사 전에는 수량 대신 \'실사 전\'으로 보여요. 실사 입력은 아래 버튼이나 재고 탭에서 해요.';
   if(mo){const val=list.reduce((s,x)=>s+(x.val!=null&&x.price?x.val*x.price:0),0);const noP=list.filter(x=>!x.price).length;
-    $('matKpis').hidden=false;$('matKpis').innerHTML=`<div><b>${st||d?fmt(Math.round(val))+'원':'-'}</b><span>자재 재고 금액</span></div><div><b>${list.length-noP}</b><span>단가 있는 자재</span></div><div><b>${noP}</b><span>단가 없는 자재</span></div>`}else{$('matKpis').hidden=true;$('matKpis').innerHTML=''}
+    $('matKpis').hidden=false;const pre=testMode()||!d||val<0;$('matKpis').innerHTML=`<div>${pre?'<b class="pre">실사 전</b>':`<b>${fmt(Math.round(val))}<small>원</small></b>`}<span>자재 재고 금액</span></div><div><b>${list.length-noP}</b><span>단가 있는 자재</span></div><div><b>${noP}</b><span>단가 없는 자재</span></div>`}else{$('matKpis').hidden=true;$('matKpis').innerHTML=''}
   $('matStockList').innerHTML=show.length?show.map(x=>{const pre=x.val==null;
     const pill=pre?'<span class="pill">실사 전</span>':!st?'<span class="pill ok">실사 수량</span>':testMode()&&x.cur<=0?'<span class="pill">시험</span>':x.short>0?`<span class="pill low">부족 ${fmt(x.short)}</span>`:x.cur<0?'<span class="pill neg">확인 필요</span>':x.order>0?`<span class="pill">발주 중 ${fmt(x.order)}</span>`:'<span class="pill ok">있음</span>';
     const mline=mo?` · ${x.price?fmt(x.price)+'원':'단가 없음'}${x.price&&!pre?' · '+fmt(Math.round(x.val*x.price))+'원':''}`:'';
@@ -1606,6 +1606,9 @@ $('s-url').value=window.Native?Native.getUrl():'';
 $('saveUrl').onclick=()=>{if(!window.Native)return;Native.setUrl($('s-url').value.trim());toast('저장 주소를 바꿨어요');if(!PIN)showLock('pin');else refresh()};
 $('updBtn').onclick=()=>{uiWant=uiWant||1;applyUi(true)};
 if(!S.sup)S.sup='YS';
+/* 60판: 큰 숫자가 칸을 넘치면 글자를 줄여서 맞춘다 (겹침 방지) */
+function fitNums(){document.querySelectorAll('.kpis b').forEach(b=>{if(b.classList.contains('pre'))return;b.style.fontSize='';let fs=parseFloat(getComputedStyle(b).fontSize)||24,n=0;while(b.scrollWidth>b.clientWidth+1&&fs>12&&n<30){fs-=1;b.style.fontSize=fs+'px';n++}})}
+try{let fq=0;new MutationObserver(()=>{if(fq)return;fq=requestAnimationFrame(()=>{fq=0;fitNums()})}).observe(document.body,{childList:true,subtree:true,characterData:true});addEventListener('resize',fitNums)}catch{}
 setTab(S.tab||'in');view();banner(loaded||hasCache()?'':'장부에 연결하는 중이에요…');if(!PIN&&canSaveApp()&&!noUrl())showLock('pin');refresh();
 setInterval(()=>{if(!document.hidden&&!saving)refresh()},30000);
 addEventListener('online',()=>refresh());
