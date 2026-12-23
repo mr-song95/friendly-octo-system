@@ -159,7 +159,7 @@ function readAll_(me) {
   const o = { ok: true, entries: me && me.role === 'online' ? [] : entries, cfg: money_(me) ? cfg : {}, base: base, me: me || null };
   if (me && me.role === 'online') { // 9판: 온라인만 → 품목 이름(코드 맞추기용)과 온라인 출고 표만
     try { const m = master_(); o.master = { items: m.items, dests: [], mats: [], sups: [], prices: [] }; } catch (e) { o.masterError = String(e); }
-    o.tables = tables_(me); try { o.uiv = uiVer_(); } catch (e) {} o.server = 24; try { o.reads = readList_(me); } catch (e) {}
+    o.tables = tables_(me); try { o.uiv = uiVer_(); } catch (e) {} o.server = 25; try { o.reads = readList_(me); } catch (e) {}
     return o;
   }
   if (me) {
@@ -175,7 +175,7 @@ function readAll_(me) {
     try { o.count = memo_('count', countView_); } catch (e) { o.countError = String(e); }
     o.tables = memo_('tables:' + me.who + ':' + me.role, () => tables_(me));
     try { o.uiv = uiVer_(); } catch (e) {}
-    o.server = 24;
+    o.server = 25;
     try { o.reads = readList_(me); } catch (e) { o.readsError = String(e); }
     try { const v = props_().getProperty('alertPoll:' + me.who); if (v) o.myPoll = JSON.parse(v); } catch (e) {}
   }
@@ -741,9 +741,49 @@ function alerts_(kinds, me) {
   const add = (name, fn) => { if (k.indexOf(name) >= 0) { try { out = out.concat(fn()); } catch (e) { out.push({ id: 'err:' + name, kind: 'err', title: '알림 확인 오류', body: String(e), silent: true }); } } };
   if (money_(me) && k.indexOf('send') < 0) k.push('send'); // 12판: 보낼 출고명세표는 돈 보는 두 분께 항상
   if (me && k.indexOf('read') < 0) k.push('read'); // 15판: 사진 바로 읽기 결과(넣음·확인 필요)는 볼 수 있는 사람에게 항상
-  add('mail', mailAlerts_); add('due', dueAlerts_); add('stock', stockAlerts_); add('rules', () => ruleAlerts_(me)); add('send', sendAlerts_); add('read', () => readAlerts_(me));
+  if (me && me.role === 'admin' && k.indexOf('staff') < 0) k.push('staff'); // 25판: 직원이 올리거나 고치면 지훈님께 (돈 내용 없이)
+  add('mail', mailAlerts_); add('due', dueAlerts_); add('stock', stockAlerts_); add('rules', () => ruleAlerts_(me)); add('send', sendAlerts_); add('read', () => readAlerts_(me)); add('staff', () => staffAlerts_(me, k.indexOf('rules') >= 0));
   try { const t = me && JSON.parse(props_().getProperty('alertTest:' + me.who) || 'null'); if (t && Date.now() - Date.parse(t.at) < 10 * 60000) out.push(t); } catch (e) {}
   return { ok: true, alerts: out };
+}
+
+// 25판: 직원이 앱에 올린 것(손으로 넣은 줄, 온라인 출고 넣음, 고침·지움)을 지훈님께 한 줄씩. 수량·코드만, 돈·메모는 안 넣음.
+const STAFF_TYPE = { out: '출고', prod: '생산', in: '자재 입고', count: '자재 확인', adj: '조정', photo: '사진' };
+function staffSince_() {
+  let s = Number(props_().getProperty('staffAlertSince') || 0);
+  if (!s) { s = Date.now(); props_().setProperty('staffAlertSince', String(s)); } // 처음 켠 때부터만: 예전 기록이 한꺼번에 오지 않게
+  return Math.max(s, Date.now() - 24 * 3600000);
+}
+function staffAlerts_(me, hasRules) {
+  if (!me || me.role !== 'admin') return [];
+  const since = staffSince_(), out = [], mine = x => !x || x === me.who;
+  const sh = book_().getSheetByName('장부'); const v = sh.getDataRange().getValues();
+  const iBy = COLS.indexOf('by'), iAt = COLS.indexOf('at'), groups = new Map();
+  for (let i = Math.max(1, v.length - 400); i < v.length; i++) {
+    const r = v[i]; if (!r[0] || r[COLS.length]) continue;
+    const id = String(r[0]), by = String(r[iBy] || ''), at = Date.parse(text_('at', r[iAt]) || '');
+    if (mine(by) || !(at >= since) || /^R.+x\d+$/.test(id)) continue; // 사진 읽기 줄은 '사진' 알림으로 이미 감
+    const type = String(r[COLS.indexOf('type')] || ''), key = by + '|' + type + '|' + Math.floor(at / 120000);
+    const g = groups.get(key) || { by: by, type: type, at: at, rows: [], ids: [] }; g.rows.push(r); g.ids.push(id); groups.set(key, g);
+  }
+  groups.forEach(g => {
+    const one = r => (String(r[COLS.indexOf('code')] || '') || String(r[COLS.indexOf('name')] || r[COLS.indexOf('mat')] || '')) + ' ' + r[COLS.indexOf('qty')] + (String(r[COLS.indexOf('unit')] || '') || '');
+    const date = String(text_('date', g.rows[0][COLS.indexOf('date')]) || '').slice(5).replace('-', '/');
+    out.push({ id: 'staff:' + g.ids[0] + ':' + g.ids.length, kind: 'staff', title: g.by + ' · ' + (STAFF_TYPE[g.type] || g.type || '입력') + ' ' + g.rows.length + (g.type === 'photo' ? '장' : '줄') + ' 올림' + (date ? ' (' + date + ')' : ''),
+      body: g.type === 'photo' ? g.rows.map(r => String(r[COLS.indexOf('name')] || '사진')).slice(0, 3).join(', ') : g.rows.slice(0, 4).map(one).join(', ') + (g.rows.length > 4 ? ' 외 ' + (g.rows.length - 4) + '줄' : ''), at: new Date(g.at).toISOString() });
+  });
+  if (!hasRules) readList_(me).forEach(r => { // 온라인 출고 넣음은 원래 '새 기록' 알림으로 가는데, 그 알림을 꺼 둔 경우에만 여기서
+    if (r.kind !== 'onl' || r.status !== '넣음' || mine(r.by) || !(Date.parse(r.at || '') >= since)) return;
+    out.push({ id: 'staff:onl:' + r.id, kind: 'staff', title: r.by + ' · 온라인 출고 ' + r.lines.length + '줄 올림', body: r.lines.slice(0, 4).map(l => (l.code || l.name) + ' ' + l.qty).join(', ') + (r.lines.length > 4 ? ' 외' : ''), at: r.at });
+  });
+  try {
+    const c = chgSheet_().getDataRange().getValues().slice(1).slice(-60);
+    c.forEach(x => { const at = Date.parse(String(x[1] || '')), who = String(x[2] || '');
+      if (mine(who) || !(at >= since)) return;
+      out.push({ id: 'staff:chg:' + x[0], kind: 'staff', title: who + ' · ' + String(x[3] || '고침'), body: String(x[6] || '') + (x[7] !== '' || x[8] !== '' ? ' ' + x[7] + ' → ' + x[8] : ''), at: new Date(at).toISOString() });
+    });
+  } catch (e) {}
+  return out;
 }
 
 /* ---------- 사진 ---------- */
