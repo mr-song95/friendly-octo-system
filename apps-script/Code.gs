@@ -142,7 +142,7 @@ function readAll_(me) {
   const v = sh.getDataRange().getValues();
   const entries = [];
   for (let i = 1; i < v.length; i++) {
-    if (!v[i][0]) continue;
+    if (!v[i][0] || v[i][COLS.length]) continue; // 27판: '지움' 표시된 줄은 장부에 남지만 화면엔 안 보임
     const o = {};
     COLS.forEach((k, j) => { o[k] = text_(k, v[i][j]); });
     o.id = String(o.id); o.dest = String(o.dest);
@@ -159,7 +159,7 @@ function readAll_(me) {
   const o = { ok: true, entries: me && me.role === 'online' ? [] : entries, cfg: money_(me) ? cfg : {}, base: base, me: me || null };
   if (me && me.role === 'online') { // 9판: 온라인만 → 품목 이름(코드 맞추기용)과 온라인 출고 표만
     try { const m = master_(); o.master = { items: m.items, dests: [], mats: [], sups: [], prices: [] }; } catch (e) { o.masterError = String(e); }
-    o.tables = tables_(me); try { o.uiv = uiVer_(); } catch (e) {} o.server = 22; try { o.reads = readList_(me); } catch (e) {}
+    o.tables = tables_(me); try { o.uiv = uiVer_(); } catch (e) {} o.server = 23; try { o.reads = readList_(me); } catch (e) {}
     return o;
   }
   if (me) {
@@ -175,7 +175,7 @@ function readAll_(me) {
     try { o.count = memo_('count', countView_); } catch (e) { o.countError = String(e); }
     o.tables = memo_('tables:' + me.who + ':' + me.role, () => tables_(me));
     try { o.uiv = uiVer_(); } catch (e) {}
-    o.server = 22;
+    o.server = 23;
     try { o.reads = readList_(me); } catch (e) { o.readsError = String(e); }
     try { const v = props_().getProperty('alertPoll:' + me.who); if (v) o.myPoll = JSON.parse(v); } catch (e) {}
   }
@@ -233,6 +233,11 @@ function changeLog_(me, what, before, after) {
       before ? before.qty : '', after ? after.qty : '', before ? JSON.stringify(before) : '', after ? JSON.stringify(after) : '', '']);
   } catch (x) {}
 }
+/* 27판: 남의 기록은 올린 사람과 지훈님·아버님만 고치고 지운다. 지운 줄은 없애지 않고 W열에 '지움' 표시 */
+const EDIT_NO = '올린 분과 지훈님·아버님만 고치거나 지울 수 있어요';
+const canEdit_ = (me, e) => money_(me) || (!!me && !!e && !!e.by && e.by === me.who);
+const isDel_ = (sh, n) => !!String(sh.getRange(n, COLS.length + 1).getValue() || '');
+function markDel_(sh, n, me) { sh.getRange(n, COLS.length + 1).setValue('지움 · ' + (me && me.who || '') + ' · ' + seoul_(new Date(), 'yyyy-MM-dd HH:mm')); }
 function changeList_() {
   try { const v = chgSheet_().getDataRange().getValues().slice(1); return v.slice(-40).reverse().map(r => ({ cid: String(r[0]), at: String(r[1]), who: String(r[2]), what: String(r[3]), id: String(r[4]), date: String(r[5]).slice(0, 10), item: String(r[6]), q0: r[7], q1: r[8], undone: String(r[11] || '') })); } catch (e) { return []; }
 }
@@ -244,8 +249,13 @@ function undoChange_(me, sh, cid) {
   const what = String(v[k][3]); const before = v[k][9] ? JSON.parse(v[k][9]) : null;
   if (!before || (what !== '고침' && what !== '지움')) throw new Error('되돌릴 수 없는 기록이에요');
   const n = findRow_(sh, before.id);
-  if (n > 0) { const cur = objOf_(sh.getRange(n, 1, 1, COLS.length).getValues()[0]); mirror_(cur, -1); const row = mirror_(Object.assign({}, before), 1); sh.getRange(n, 1, 1, COLS.length).setValues([rowOf_(row)]); changeLog_(me, '되돌림', cur, row); }
-  else { const row = mirror_(Object.assign({}, before), 1); sh.appendRow(rowOf_(row)); changeLog_(me, '되돌림', null, row); }
+  if (n > 0 && isDel_(sh, n)) {
+    if (what !== '지움') throw new Error('그 뒤에 지운 기록이에요. 지운 것부터 되돌려 주세요');
+    const row = mirror_(Object.assign({}, before), 1); sh.getRange(n, 1, 1, COLS.length).setValues([rowOf_(row)]); sh.getRange(n, COLS.length + 1).setValue(''); changeLog_(me, '되돌림', null, row);
+  } else if (n > 0) {
+    if (what === '지움') throw new Error('이미 살아 있는 기록이에요');
+    const cur = objOf_(sh.getRange(n, 1, 1, COLS.length).getValues()[0]); mirror_(cur, -1); const row = mirror_(Object.assign({}, before), 1); sh.getRange(n, 1, 1, COLS.length).setValues([rowOf_(row)]); changeLog_(me, '되돌림', cur, row);
+  } else { const row = mirror_(Object.assign({}, before), 1); sh.appendRow(rowOf_(row)); changeLog_(me, '되돌림', null, row); }
   cs.getRange(k + 1, 12).setValue(me.who + ' ' + new Date().toISOString());
 }
 function mirror_(e, sign) {
@@ -528,7 +538,7 @@ function pay_(b, me) {
   } else if (b.action === 'arbase') {
     const ms = L.getSheetByName('미수금');
     const a = ms.getDataRange().getValues();
-    for (let i = 1; i < a.length; i++) if (String(a[i][0]) === String(b.cust)) { ms.getRange(i + 1, 3).setValue(b.amount === '' ? '' : Math.round(Number(b.amount) || 0)); break; }
+    for (let i = 1; i < a.length; i++) if (String(a[i][0]) === String(b.cust)) { const nv = b.amount === '' ? '' : Math.round(Number(b.amount) || 0); changeLog_(me, '기초 미수금', { id: '', date: '', code: String(b.cust), name: '기초 미수금', qty: a[i][2] }, { qty: nv }); ms.getRange(i + 1, 3).setValue(nv); break; }
   }
 }
 
@@ -918,6 +928,7 @@ function handlePost0_(contents) {
     lock.waitLock(25000);
     const sh = book_().getSheetByName('장부');
     if (sh.getLastColumn && sh.getLastColumn() < COLS.length) sh.getRange(1, 19, 1, 4).setValues([['거래처·매입처코드', '조정 수량', '사진', '주문번호']]);
+    if (sh.getLastColumn && sh.getLastColumn() < COLS.length + 1) sh.getRange(1, COLS.length + 1).setValue('지움');
     sh.getRange('A:H').setNumberFormat('@');
     sh.getRange('J:J').setNumberFormat('@');
     sh.getRange('L:S').setNumberFormat('@');
@@ -930,7 +941,10 @@ function handlePost0_(contents) {
     } else if (b.action === 'update') {
       const n = findRow_(sh, b.row.id);
       if (n > 0) {
+        if (isDel_(sh, n)) throw new Error('이미 지운 기록이라 고칠 수 없어요');
         const old = objOf_(sh.getRange(n, 1, 1, COLS.length).getValues()[0]);
+        if (!canEdit_(me, old)) throw new Error(EDIT_NO);
+        if (old.by) b.row.by = old.by; // 올린 사람은 그대로, 고친 사람은 '고친 기록'에
         mirror_(old, -1);
         const row = mirror_(Object.assign({}, b.row), 1);
         sh.getRange(n, 1, 1, COLS.length).setValues([rowOf_(row)]);
@@ -941,10 +955,11 @@ function handlePost0_(contents) {
       undoChange_(me, sh, String(b.cid || ''));
     } else if (b.action === 'delete') {
       const n = findRow_(sh, b.id);
-      if (n > 0) {
+      if (n > 0 && !isDel_(sh, n)) {
         const old = objOf_(sh.getRange(n, 1, 1, COLS.length).getValues()[0]);
+        if (!canEdit_(me, old)) throw new Error(EDIT_NO);
         mirror_(old, -1);
-        sh.deleteRow(n);
+        markDel_(sh, n, me);
         changeLog_(me, '지움', old, null);
       }
     } else if (b.action === 'photo') {
@@ -1474,6 +1489,7 @@ function aiReadOnl_(parts, seller) {
 }
 
 /* ---------- 맞춰 보기 ---------- */
+const DISCONT_ = ['알대']; // 단종 예정, 코드 없음
 function readCheck_(r, a, keepSrc) {
   const m = master_(); const items = new Map(m.items.map(x => [x[0], x])), mats = new Map(m.mats.map(x => [x[0], x])), sups = new Map(m.sups.map(x => [x[0], x]));
   const problems = [], info = []; const ck = Object.assign({}, keepSrc ? r.check : {}, { problems: problems, info: info });
@@ -1498,6 +1514,11 @@ function readCheck_(r, a, keepSrc) {
   if (!r.lines.length) problems.push('읽은 줄이 없어요');
   r.lines.forEach(l => {
     const nm = l.name || l.code || '(이름 없음)';
+    if (kind === 'onl' && DISCONT_.some(w => String(l.name || '').indexOf(w) >= 0)) { // 27판: 곧 단종(지훈님 12/23 '알대는 5개 정도 팔면 단종') → 코드 없이 조용히
+      l.code = ''; l.unclear = false; l.disc = true; delete l.note;
+      if (l.qty === null || !isFinite(l.qty)) problems.push(nm + ': 수량을 못 읽었어요');
+      info.push(nm + ': 단종 예정 품목이라 코드 없이 이름으로 넣어요'); return;
+    }
     if (l.qty === null || !isFinite(l.qty)) problems.push(nm + ': 수량을 못 읽었어요');
     else if (l.qty <= 0) problems.push(nm + ': 수량이 0이에요');
     if (l.unclear) problems.push(nm + ': 글씨가 애매해요');
@@ -1726,6 +1747,7 @@ function photoDel_(b, me) {
   let n = findRow_(sh, id), e = null, fid = '', rr = null;
   if (n > 0) { e = objOf_(sh.getRange(n, 1, 1, COLS.length).getValues()[0]); if (e.type !== 'photo') throw new Error('사진 줄이 아니에요'); fid = fileIdOf_(e.photo); }
   else { rr = readFind_(id); if (!rr) throw new Error('사진을 찾지 못했어요'); if (rr.status === '지움') throw new Error('이미 지운 사진이에요'); fid = rr.fileId; }
+  if (n > 0 && isDel_(sh, n)) throw new Error('이미 지운 사진이에요');
   const reads = readRows_().filter(r => (fid && r.fileId === fid) || (r.photoId && r.photoId === id));
   if (reads.some(r => r.kind === 'onl')) throw new Error('온라인 출고 파일은 여기서 지울 수 없어요');
   if (!rr) rr = reads[0] || null;
@@ -1737,14 +1759,14 @@ function photoDel_(b, me) {
   const all = sh.getDataRange().getValues();
   const linked = [];
   for (let i = 1; i < all.length; i++) {
-    const o = objOf_(all[i]); if (!o.id || o.type === 'photo') continue;
+    const o = objOf_(all[i]); if (!o.id || o.type === 'photo' || all[i][COLS.length]) continue;
     if ((fid && String(o.photo || '').indexOf(fid) >= 0) || reads.some(r => o.id.indexOf('R' + r.id + 'x') === 0)) linked.push({ row: i + 1, e: o });
   }
   const lines = linked.map(x => ({ type: x.e.type, code: x.e.code, qty: Number(x.e.qty) || 0, date: x.e.date }));
   const info = { ok: true, id: id, name: e ? (e.name || '사진') : (rr ? rr.name : '사진'), lines: lines, count: lines.length, sent: false, trash: !!fid };
   if (!b.go) return info;
-  linked.sort((a, c) => c.row - a.row).forEach(x => { mirror_(x.e, -1); sh.deleteRow(x.row); });
-  if (e) { const m = findRow_(sh, id); if (m > 0) sh.deleteRow(m); }
+  linked.forEach(x => { mirror_(x.e, -1); markDel_(sh, x.row, me); changeLog_(me, '지움', x.e, null); });
+  if (e) { const m = findRow_(sh, id); if (m > 0) { markDel_(sh, m, me); changeLog_(me, '사진 지움', e, null); } }
   const memo = me.who + '가 ' + seoul_(new Date(), 'M/d HH:mm') + ' 앱에서 사진 지움' + (lines.length ? ' · 장부 ' + lines.length + '줄 취소' : '');
   reads.forEach(r => { readSet_(r, { status: '지움', memo: (r.memo ? r.memo + ' / ' : '') + memo }); try { inboxMark_(r, 0, '지움', memo); } catch (x) {} });
   sends.forEach(x => sendSet_(x, { status: '지움', memo: (x.memo ? x.memo + ' / ' : '') + memo }));
