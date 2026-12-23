@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ismade</title>
-<meta name="ui-version" content="61">
+<meta name="ui-version" content="62">
 <script>try{var H=document.documentElement;if(window.Native&&/Android/i.test(navigator.userAgent)){if(typeof Native.insets==="function"){H.classList.add("natI");window.__insets=function(t,b){H.style.setProperty("--sat",(+t||0)+"px");H.style.setProperty("--sab",(+b||0)+"px")};var p=String(Native.insets()).split(",");window.__insets(p[0],p[1])}else if(typeof Native.insetsOk==="function")H.classList.add("nat0");else H.classList.add("andr")}}catch(e){}</script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
@@ -297,7 +297,7 @@ h2{font-size:17px;font-weight:800;margin:24px 2px 10px}
 #onlKpis{grid-template-columns:repeat(2,minmax(0,1fr))}@media(min-width:700px){#onlKpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .kpis div{padding:14px 14px;border-left:1px solid var(--line)}
 .kpis div:first-child{border-left:0}
-.rdate{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0;padding:8px 10px;border-radius:10px;background:var(--sunk)}.rdate.need{background:var(--amber-soft);outline:2px solid var(--amber)}.rdate label{font-weight:700;display:flex;align-items:center;gap:6px}.rdate input{font:inherit;padding:6px 8px;border:1px solid var(--line2);border-radius:8px;background:var(--surface);color:var(--ink)}.rdate button{padding:6px 12px;min-height:36px}.rdate small{flex-basis:100%;color:var(--amber);font-weight:700}.kpis div{min-width:0}.kpis b{display:block;font-size:clamp(22px,6.5vw,28px);line-height:1.15;font-weight:800;white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums}.kpis b small{font-size:.55em;margin-left:2px;font-weight:800}.kpis b.pre{font-size:18px;color:var(--sub)!important}
+.rdate{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0;padding:8px 10px;border-radius:10px;background:var(--sunk)}.rdate.need{background:var(--amber-soft);outline:2px solid var(--amber)}.rdate label{font-weight:700;display:flex;align-items:center;gap:6px}.rdate input{font:inherit;padding:6px 8px;border:1px solid var(--line2);border-radius:8px;background:var(--surface);color:var(--ink)}.rdate button{padding:6px 12px;min-height:36px}.rdate small{flex-basis:100%;color:var(--amber);font-weight:700}.failbar{position:fixed;left:8px;right:8px;bottom:calc(var(--nav) + 84px + var(--sab));z-index:31;display:flex;gap:8px;align-items:center;background:var(--red-soft);border:1px solid var(--red);border-radius:14px;padding:10px 12px;box-shadow:var(--lift)}.failbar div{flex:1;min-width:0}.failbar b{display:block;color:var(--red);font-size:14px}.failbar span{display:block;font-size:12px;color:var(--ink);overflow-wrap:anywhere}.failbar button{padding:8px 10px;min-height:40px;font-size:13px;white-space:nowrap}.kpis div{min-width:0}.kpis b{display:block;font-size:clamp(22px,6.5vw,28px);line-height:1.15;font-weight:800;white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums}.kpis b small{font-size:.55em;margin-left:2px;font-weight:800}.kpis b.pre{font-size:18px;color:var(--sub)!important}
 .kpis span{font-size:12px;color:var(--sub);font-weight:700}
 .kpis div:nth-child(1) b{color:var(--blue)}.kpis div:nth-child(2) b{color:var(--green)}
 .brow{display:grid;grid-template-columns:minmax(0,8em) minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;font-size:14px;font-weight:600}
@@ -1118,6 +1118,23 @@ const saveServer=()=>{try{server.savedAt=Date.now();localStorage.setItem('field.
 const hasCache=()=>!!(server&&server.savedAt&&Array.isArray(server.entries));
 let pending=[];try{pending=JSON.parse(localStorage.getItem('field.pending')||'[]')||[]}catch{pending=[]}
 const savePending=()=>{try{localStorage.setItem('field.pending',JSON.stringify(pending))}catch{toast('폰 저장 공간이 모자라요. 인터넷에 연결해 주세요.')}};
+/* 62판: 장부가 받지 않은 기록은 큐 맨 앞에 막혀 있지 않게 따로 모아 두고, 다시 보내기·버리기를 고르게 한다 */
+let FAILED=(()=>{try{return JSON.parse(localStorage.getItem('field.failed')||'[]')||[]}catch{return[]}})();
+const saveFailed=()=>{try{localStorage.setItem('field.failed',JSON.stringify(FAILED.slice(-30)))}catch{}};
+function plainErr(m){m=String(m||'').replace(/^(Error|Exception|TypeError|ReferenceError):\s*/,'').replace(/^Exception:\s*/,'');
+  if(/Lock|lock|timed out|시간/.test(m))return'장부가 바빠서 못 받았어요. 잠시 뒤 다시 보내 주세요';
+  if(/권한|permission/i.test(m))return'이 기록을 넣을 권한이 없어요';
+  if(/[a-z]{4,}\.[a-z]|undefined|null|Cannot|is not/i.test(m))return'장부에 넣다가 문제가 생겼어요. 잠시 뒤 다시 보내 주세요 (계속되면 지훈님께)';
+  return m||'장부가 받지 않았어요'}
+const OPNAME={add:'입력',update:'고친 기록',delete:'지운 기록',photo:'사진',pay:'입금',unpay:'입금 취소',arbase:'기초 미수금',countSave:'실사 수량',countDone:'실사 마감',tableAdd:'온라인 출고'};
+function failOp(op,m){FAILED.push({op,why:plainErr(m),at:Date.now()});saveFailed();renderFailed()}
+function renderFailed(){let b=document.getElementById('failBar');if(!FAILED.length){if(b)b.remove();return}
+  if(!b){b=document.createElement('div');b.id='failBar';b.className='failbar';document.body.appendChild(b)}
+  const f=FAILED[0];b.innerHTML=`<div><b>장부가 받지 않은 기록 ${FAILED.length}건</b><span>${esc((OPNAME[f.op.action]||'기록')+(f.op.date?' · '+f.op.date:'')+' · '+f.why)}</span></div><button data-fail="retry">다시 보내기</button><button class="ghost" data-fail="drop">${b.dataset.arm==='1'?'정말 버리기':'버리기'}</button>`}
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-fail]');if(!t)return;const bar=document.getElementById('failBar');
+  if(t.dataset.fail==='retry'){const f=FAILED.shift();saveFailed();renderFailed();if(f){pending.push(f.op);savePending();view();flush()}return}
+  if(bar.dataset.arm!=='1'){bar.dataset.arm='1';renderFailed();setTimeout(()=>{if(bar.isConnected){bar.dataset.arm='';renderFailed()}},5000);return}
+  bar.dataset.arm='';FAILED.shift();saveFailed();renderFailed();toast('그 기록은 버렸어요')});
 const norm=e=>({...e,id:String(e.id),qty:Number(e.qty)||0,boxes:e.boxes===''||e.boxes==null?null:Number(e.boxes),dest:String(e.dest??''),date:String(e.date||'').slice(0,10),month:String(e.month||e.date||'').slice(0,7)});
 function applyOp(list,op){
   if(op.action==='add')return list.some(r=>r.id===op.row.id)?list:[...list,op.row];
@@ -1169,7 +1186,7 @@ function netErr(e){const m=e&&e.message;
   if(m==='noapp')banner('이 화면은 현장 입력 앱이나 저장 주소에서 열어야 저장돼요.');
   else if(m==='nourl')banner('');
   else if(m==='bad'||/^http/.test(m||''))banner('장부 주소가 대답을 이상하게 해요. 지훈님께 알려 주세요.'+(pending.length?` 입력 ${pending.length}건은 폰에 저장돼 있어요.`:''));
-  else if(m&&m!=='timeout'&&m!=='net'&&!/^(java|Unable|Failed|connect|timeout)/i.test(m)&&online)banner('장부에 적다가 문제가 생겼어요: '+m);
+  else if(m&&m!=='timeout'&&m!=='net'&&!/^(java|Unable|Failed|connect|timeout)/i.test(m)&&online)banner(plainErr(m));
   else netNote();setNet()}
 function subMonth(){entries=rows.filter(e=>e.month===S.month)}
 let flushing=false;
@@ -1177,9 +1194,9 @@ async function flush(){if(flushing||!pending.length)return;flushing=true;
   try{while(pending.length){const op=pending[0];const j=await api.call('POST',op);srvSeq++;pending.shift();savePending();
       server={entries:j.entries||[],cfg:j.cfg||{},base:j.base||{},master:j.master||server.master,stock:j.stock||server.stock,orders:j.orders||server.orders,ar:j.ar||null,count:j.count||server.count,tables:j.tables||server.tables,uiv:j.uiv||0,sv:j.server||0};saveServer();loaded=true;online=true;if(j.sends)SENDS=j.sends;if(j.reads){READS=j.reads;renderReads()}if(op.action==='countSave')countAck(op);if(op.action==='photo'&&op.type==='out')slipKick(op.id);if(op.action==='photo'&&(op.type==='in'||op.type==='prod'))readKick(op.id)}}
   catch(e){if(lockFor(e)){flushing=false;view();return}const m=e&&e.message;
-    if(pending[0]&&pending[0].action==='tableAdd'&&online!==false&&!/^(timeout|net)$/.test(m||'')&&!/^(java|Unable|Failed|connect)/i.test(m||'')){const op=pending.shift();savePending();flushing=false;toast('장부가 받지 않았어요: '+String(m||'').replace(/^Error: /,''));view();if(pending.length)return flush();return}
+    if(pending[0]&&pending[0].action==='tableAdd'&&online!==false&&!/^(timeout|net)$/.test(m||'')&&!/^(java|Unable|Failed|connect)/i.test(m||'')){const op=pending.shift();savePending();failOp(op,m);flushing=false;view();if(pending.length)return flush();return}
     if(/^count/.test(pending[0]&&pending[0].action||'')&&/unknown action/.test(m||'')){CN.old=true;countUnsend(pending[0]);pending.shift();savePending();flushing=false;view();if(pending.length)return flush();return}online=!(m==='timeout'||m==='net'||/^(java|Unable|Failed|connect)/i.test(m||''));if(!online||m==='noapp'||m==='nourl'){flushing=false;view();netErr(e);return}
-    /* 장부가 거절한 줄: 폰에 남겨 두고 알림 */flushing=false;view();netErr(e);return}
+    /* 62판: 장부가 거절한 줄은 따로 모아 두고(다시 보내기·버리기) 나머지는 계속 보낸다 */{const op=pending.shift();savePending();failOp(op,m);flushing=false;view();if(pending.length)return flush();refresh();return}}
   flushing=false;view()}
 function enqueue(op){pending.push(op);savePending();view();return flush()}
 let loading=false;
@@ -1283,8 +1300,8 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b
     const op={action:'pay',id:newId(),cust:b.dataset.paysave,amount:amt,date:$('payDate').value||today(),memo:$('payMemo').value.trim()};S.payFor='';
     enqueue(op).then(()=>toast(pending.includes(op)?'입금을 폰에 저장해 뒀어요. 인터넷 되면 장부에 적어요':fmt(amt)+'원 입금을 장부에 적었어요'));return}
   if(b.dataset.unpay){if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='정말 취소';setTimeout(()=>{b.dataset.armed='';b.textContent='취소'},4000);return}
-    enqueue({action:'unpay',id:b.dataset.unpay}).then(()=>toast('입금을 취소했어요. 장부에는 마이너스 줄이 들어가요'));return}
-  if(b.dataset.arbase){const v=$('arBase').value.trim();enqueue({action:'arbase',cust:b.dataset.arbase,amount:v}).then(()=>toast('기초 미수금을 저장했어요'));return}
+    const uop={action:'unpay',id:b.dataset.unpay};enqueue(uop).then(()=>toast(pending.includes(uop)?'입금 취소를 폰에 저장해 뒀어요. 인터넷 되면 장부에 적어요':FAILED.some(f=>f.op===uop)?'장부가 입금 취소를 받지 않았어요':'입금을 취소했어요. 장부에는 마이너스 줄이 들어가요'));return}
+  if(b.dataset.arbase){const v=$('arBase').value.trim();const aop={action:'arbase',cust:b.dataset.arbase,amount:v};enqueue(aop).then(()=>toast(pending.includes(aop)?'기초 미수금을 폰에 저장해 뒀어요. 인터넷 되면 장부에 적어요':FAILED.some(f=>f.op===aop)?'장부가 기초 미수금을 받지 않았어요':'기초 미수금을 저장했어요'));return}
   if(b.dataset.role){setRole(b.dataset.role,b.dataset.to);return}
   if(b.dataset.setpin){const i=document.querySelector(`[data-pinfor="${CSS.escape(b.dataset.setpin)}"]`);setPinFor(b.dataset.setpin,i?i.value.trim():'');return}
   if(b.dataset.edit){loadEdit(b.dataset.edit);return}
@@ -1613,7 +1630,7 @@ if(!S.sup)S.sup='YS';
 /* 60판: 큰 숫자가 칸을 넘치면 글자를 줄여서 맞춘다 (겹침 방지) */
 function fitNums(){document.querySelectorAll('.kpis b').forEach(b=>{if(b.classList.contains('pre'))return;b.style.fontSize='';let fs=parseFloat(getComputedStyle(b).fontSize)||24,n=0;while(b.scrollWidth>b.clientWidth+1&&fs>12&&n<30){fs-=1;b.style.fontSize=fs+'px';n++}})}
 try{let fq=0;new MutationObserver(()=>{if(fq)return;fq=requestAnimationFrame(()=>{fq=0;fitNums()})}).observe(document.body,{childList:true,subtree:true,characterData:true});addEventListener('resize',fitNums)}catch{}
-setTab(S.tab||'in');view();banner(loaded||hasCache()?'':'장부에 연결하는 중이에요…');if(!PIN&&canSaveApp()&&!noUrl())showLock('pin');refresh();
+setTab(S.tab||'in');view();try{renderFailed()}catch{}banner(loaded||hasCache()?'':'장부에 연결하는 중이에요…');if(!PIN&&canSaveApp()&&!noUrl())showLock('pin');refresh();
 setInterval(()=>{if(!document.hidden&&!saving)refresh()},30000);
 addEventListener('online',()=>refresh());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});

@@ -159,7 +159,7 @@ function readAll_(me) {
   const o = { ok: true, entries: me && me.role === 'online' ? [] : entries, cfg: money_(me) ? cfg : {}, base: base, me: me || null };
   if (me && me.role === 'online') { // 9판: 온라인만 → 품목 이름(코드 맞추기용)과 온라인 출고 표만
     try { const m = master_(); o.master = { items: m.items, dests: [], mats: [], sups: [], prices: [] }; } catch (e) { o.masterError = String(e); }
-    o.tables = tables_(me); try { o.uiv = uiVer_(); } catch (e) {} o.server = 20; try { o.reads = readList_(me); } catch (e) {}
+    o.tables = tables_(me); try { o.uiv = uiVer_(); } catch (e) {} o.server = 21; try { o.reads = readList_(me); } catch (e) {}
     return o;
   }
   if (me) {
@@ -175,7 +175,7 @@ function readAll_(me) {
     try { o.count = memo_('count', countView_); } catch (e) { o.countError = String(e); }
     o.tables = memo_('tables:' + me.who + ':' + me.role, () => tables_(me));
     try { o.uiv = uiVer_(); } catch (e) {}
-    o.server = 20;
+    o.server = 21;
     try { o.reads = readList_(me); } catch (e) { o.readsError = String(e); }
     try { const v = props_().getProperty('alertPoll:' + me.who); if (v) o.myPoll = JSON.parse(v); } catch (e) {}
   }
@@ -876,7 +876,7 @@ function handlePost0_(contents) {
       const r0 = readFind_(b.id); if (!r0) throw new Error('읽을 사진을 찾지 못했어요');
       if (b.action === 'readRun' && !readMay_(r0, me)) throw new Error('권한이 없어요');
       const r = b.action === 'readRun' ? readRun_(b.id, !!b.again) : b.action === 'readEdit' ? readEdit_(b, me) : readSkip_(b, me);
-      const o = readAll_(me); o.read = Object.assign({}, r); delete o.read.row; return out_(o);
+      const o = readAll_(me); o.read = readPub_(r, me); return out_(o);
     } catch (e) { return out_({ ok: false, error: String(e.message || e) }); }
   }
   if (b.action === 'photoDel') { // 16판: 올린 사진 지우기 (먼저 몇 줄이 같이 취소되는지 보여 주고, go일 때만 지움)
@@ -1599,10 +1599,18 @@ function readPhoto_(b, me) {
   return { ok: true, id: r.id, mime: mime, data: Utilities.base64Encode(blob.getBytes()), name: r.name };
 }
 /** 화면용: 최근 2일 (사람마다 볼 수 있는 것만) */
+// 25판: 돈 못 보는 사람에게는 단가·금액과 그 숫자가 든 문구를 빼고 준다 (사진 읽기 결과·목록·알림 모두)
+function readPub_(r, me) {
+  const o = Object.assign({}, r); delete o.row;
+  if (money_(me)) return o;
+  o.lines = (o.lines || []).map(l => { const x = Object.assign({}, l); delete x.price; delete x.amount; return x; });
+  if (o.check) { const c = Object.assign({}, o.check); const clean = a => (a || []).filter(t => !/단가|금액/.test(String(t))); c.problems = clean(c.problems); c.info = clean(c.info); o.check = c; }
+  return o;
+}
 function readList_(me) {
   const since = Date.now() - 2 * 86400000;
   return readRows_().filter(r => Date.parse(r.at) >= since && r.status !== '해당 없음' && r.status !== '지움' && readMay_(r, me) && (me.role !== 'online' || r.kind === 'onl'))
-    .map(r => { const o = Object.assign({}, r); delete o.row; if (!money_(me)) o.lines = o.lines.map(l => { const x = Object.assign({}, l); delete x.price; delete x.amount; return x; }); return o; }).reverse().slice(0, 30);
+    .map(r => readPub_(r, me)).reverse().slice(0, 30);
 }
 function readAlerts_(me) {
   const out = [];
