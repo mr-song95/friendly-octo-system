@@ -1,0 +1,37 @@
+// 15판: 자재 전표·생산 일보·온라인 출고 사진을 바로 읽어 넣기
+const fs=require('fs');const vm=require('vm');
+const mock=require('./gasmock3.js')();
+mock.led['입력함처리']=[['처리일','파일 ID','파일 이름','종류','넣은 줄 수','결과','메모'],['2026-12-21','OLDFILE00000000000000000000','x.pdf','생산',1,'완료','']];
+mock.led['자재'].push(['IJ-NABI','나비몸체 세트','','세트','YS'],['IJ-UB','나비 U 받침대','','개','YS']);
+mock.led['품목'].push(['E-XL-22','나비 특대 · 낱개 · 탄탄','E','XL','나비',5,10,50,22,'나비 특대','사용'],['BE-B','탱크 대 · 블랙 낱개 · 온라인','BE','B','탱크',4,10,50,'','탱크 대','사용']);
+mock.led['BOM'].push(['E-XL-22','IJ-NABI',1],['E-XL-22','IJ-UB',2]);
+mock.led['설정'][1][1]=new Date('2026-12-21T00:00:00Z');
+mock.app['규칙']=[['이름','책','탭','읽기','쓰기','방식','열','입력자 열','시각 열','id 열','키 열','수식 복사 열','자동','메모'],['온라인 출고','app','온라인출고','all','all','append','A:I','G','H','I','','','알림','']];
+mock.app['온라인출고']=[['날짜','판매처','품목코드','품목(적은 그대로)','수량','메모','입력자','시각','id']];
+const names={};let nfile=0;const created={};
+mock.g.DriveApp.getFolderById=id=>({createFile:b=>{nfile++;const fid='FILEID0000000000000000000'+nfile;names[fid]=b.name;created[fid]=new Date();return{getUrl:()=>'https://drive.google.com/file/d/'+fid+'/view',getId:()=>fid}},getFilesByName:()=>({hasNext:()=>false})});
+const ext={};const trashed={};
+mock.g.DriveApp.getFileById=id=>({getName:()=>names[id]||'?',getMimeType:()=>ext[id]||'image/jpeg',getDateCreated:()=>created[id]||new Date(Date.now()-3600e3),getOwner:()=>({getEmail:()=>'pjhlove0329@naver.com'}),
+  setTrashed:v=>{trashed[id]=v},getBlob:()=>({getBytes:()=>[255,216,255,1],getContentType:()=>ext[id]||'image/jpeg',getDataAsString:()=>'상품,수량\n탱크 대,3'})});
+let driveList=[];
+mock.g.DriveApp.searchFiles=q=>{const l=driveList.filter(f=>q.indexOf(f.folder)>=0);let i=0;return{hasNext:()=>i<l.length,next:()=>{const f=l[i++];return{getId:()=>f.id,getName:()=>f.name,getMimeType:()=>f.mime,getDateCreated:()=>new Date(Date.now()-120000),getOwner:()=>({getEmail:()=>'pjhlove0329@naver.com'})}}}};
+let aiReply=null,aiCalls=[];
+mock.g.UrlFetchApp={fetch:(url,o)=>{const body=JSON.parse(o.payload);aiCalls.push(body.messages[0].content.map(c=>c.type).join('+'));
+  return{getResponseCode:()=>200,getContentText:()=>JSON.stringify({stop_reason:'end_turn',content:[{type:'text',text:JSON.stringify(typeof aiReply==='function'?aiReply(body):aiReply)}]})}}};
+mock.g.CacheService={getScriptCache:()=>({get:k=>mock.cache[k]??null,put:(k,v)=>mock.cache[k]=v,remove:k=>delete mock.cache[k],removeAll:a=>a.forEach(k=>delete mock.cache[k])})};
+mock.g.Utilities.unzip=()=>[];
+const ctx=vm.createContext({...mock.g,JSON,String,Number,Date,Object,Math,Map,Set,Array,isFinite,console});
+vm.runInContext(fs.readFileSync('/home/user/ismade-field-app/apps-script/Code.gs','utf8'),ctx);
+const P=o=>JSON.parse(ctx.handlePost_(JSON.stringify(o)).t);
+P({action:'setpin',who:'지훈',newPin:'1234'});P({action:'setpin',who:'박부장',newPin:'2222',pin:'1234'});P({action:'setpin',who:'박총무',newPin:'3333',pin:'1234'});
+P({action:'setRole',pin:'1234',who:'박총무',role:'online'});
+P({action:'setAiKey',pin:'1234',key:'sk-ant-api03-aaaaaaaaaaaaaaaaaaaaaaaa'});delete mock.cache['master3'];
+const ok=(name,cond,extra)=>console.log(cond?'통과':'실패 ✗',name,extra===undefined?'':extra);
+const matNow=c=>{ctx.SpreadsheetApp.flush();const r=mock.led['자재현황'];return 0}; 
+P({action:'setpin',who:'이준형',newPin:'4444',pin:'1234'});P({action:'setpin',who:'아버님',newPin:'5555',pin:'1234'});P({action:'setRole',pin:'1234',who:'아버님',role:'full'});
+const R=JSON.parse(fs.readFileSync('/tmp/jtest/real.json','utf8'));const D=s=>new Date(s+'T00:00:00Z');
+const O=mock.led['주문'];O.length=1;R.o.forEach(o=>O.push([o[0],D(o[1]),o[2],o[3],o[4],'',D(o[1]==='2026-12-08'?'2026-12-10':'2026-12-23'),'접수','']));
+const S=mock.led['출고'];S.length=1;R.s.forEach(x=>S.push([x[0],'신영 출고','SY-x',x[1],x[2],Number(x[3]),'','','','','','','']));
+const open=ctx.orders_();ok('실제 장부 15줄(상태 되돌린 채): 열린 주문 0',open.length===0,JSON.stringify(open));
+ok('주문 탭 15줄 모두 출고완료로 적힘',O.slice(1).every(r=>r[7]==='출고완료'&&r[5]===0));
+ok('납기 알림 0개',ctx.dueAlerts_().length===0);

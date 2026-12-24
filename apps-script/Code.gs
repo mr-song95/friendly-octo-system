@@ -132,8 +132,20 @@ function stock_() {
   return {
     start: start,
     items: rows('재고현황').filter(r => r[0]).map(r => [String(r[0]), n(r[2]), n(r[3]), n(r[6]), String(r[9] || ''), n(r[10]), r[1] === '' ? null : n(r[1])]),
-    mats: rows('자재현황').filter(r => r[0]).map(r => [String(r[0]), n(r[2]), n(r[3]), n(r[6]), String(r[7] || ''), r[1] === '' ? null : n(r[1])])
+    mats: rows('자재현황').filter(r => r[0]).map(r => [String(r[0]), n(r[2]), n(r[3]), n(r[6]), String(r[7] || ''), r[1] === '' ? null : n(r[1])]),
+    bc: broadcasts_(rows('방송'), rows('재고현황'))
   };
+}
+/** 26판: 탄탄 방송용(26번) — 방송 전에 탄탄과 정한 예상 출고의 90%를 재고로 만든다(지훈님 말, 12/24).
+ *  현장 장부 '방송' 탭: 방송일, 품목코드, 예상 출고, 메모, 넣은 사람. 오늘 이후 방송만 본다. 수량만 다룬다(돈 없음). */
+const BC_RATE = 0.9, BC_WARN_DAYS = 3;
+function broadcasts_(bcRows, stockRows) {
+  const today = seoul_(new Date(), 'yyyy-MM-dd'), have = new Map();
+  (stockRows || []).forEach(r => { if (r[0]) have.set(String(r[0]), Number(r[2]) || 0); });
+  return (bcRows || []).filter(r => r[0] && r[1] && Number(r[2]) > 0).map(r => {
+    const d = day_(r[0]), code = String(r[1]).trim(), exp = Number(r[2]) || 0;
+    return { date: d, code: code, exp: exp, target: Math.ceil(exp * BC_RATE), have: have.has(code) ? have.get(code) : 0 };
+  }).filter(b => b.date >= today).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.code < b.code ? -1 : 1);
 }
 
 function readAll_(me) {
@@ -740,6 +752,12 @@ function stockAlerts_() {
   const need = st.items.filter(r => r[3] > 0), short = st.mats.filter(r => r[3] > 0 && r[5] !== null);
   const out = [];
   if (need.length) out.push({ id: 'stock:prod:' + today, kind: 'stock', title: '생산 필요 ' + need.length + '종', body: need.slice(0, 5).map(r => r[0] + ' ' + r[3] + '개').join(', ') });
+  try { // 방송 3일 전부터 90%가 안 찼으면 알림
+    const soon = seoul_(new Date(Date.now() + BC_WARN_DAYS * 86400000), 'yyyy-MM-dd'), g = new Map();
+    (st.bc || []).filter(b => b.date <= soon && b.have < b.target).forEach(b => { if (!g.has(b.date)) g.set(b.date, []); g.get(b.date).push(b); });
+    g.forEach((list, d) => out.push({ id: 'stock:bc:' + d + ':' + today, kind: 'stock', title: '방송 ' + d.slice(5).replace('-', '/') + ' 준비 부족 ' + list.length + '종',
+      body: list.slice(0, 5).map(b => b.code + ' ' + b.target + '개 중 ' + Math.max(0, b.have) + '개').join(', ') }));
+  } catch (e) {}
   if (short.length) out.push({ id: 'stock:mat:' + today, kind: 'stock', title: '자재 부족 ' + short.length + '가지', body: short.slice(0, 5).map(r => (r[4] || r[0]) + ' ' + r[3]).join(', ') });
   return out;
 }
