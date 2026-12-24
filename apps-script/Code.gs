@@ -159,7 +159,7 @@ function readAll_(me) {
   const o = { ok: true, entries: me && me.role === 'online' ? [] : entries, cfg: money_(me) ? cfg : {}, base: base, me: me || null };
   if (me && me.role === 'online') { // 9판: 온라인만 → 품목 이름(코드 맞추기용)과 온라인 출고 표만
     try { const m = master_(); o.master = { items: m.items, dests: [], mats: [], sups: [], prices: [] }; } catch (e) { o.masterError = String(e); }
-    o.tables = tables_(me); try { o.uiv = uiVer_(); } catch (e) {} o.server = 25; try { o.reads = readList_(me); } catch (e) {}
+    o.tables = tables_(me); try { o.uiv = uiVer_(); } catch (e) {} o.server = 26; try { o.reads = readList_(me); } catch (e) {}
     return o;
   }
   if (me) {
@@ -175,7 +175,7 @@ function readAll_(me) {
     try { o.count = memo_('count', countView_); } catch (e) { o.countError = String(e); }
     o.tables = memo_('tables:' + me.who + ':' + me.role, () => tables_(me));
     try { o.uiv = uiVer_(); } catch (e) {}
-    o.server = 25;
+    o.server = 26;
     try { o.reads = readList_(me); } catch (e) { o.readsError = String(e); }
     try { const v = props_().getProperty('alertPoll:' + me.who); if (v) o.myPoll = JSON.parse(v); } catch (e) {}
   }
@@ -489,8 +489,53 @@ function countFinish_(b, me) {
 function orders_() {
   const sh = ledger_().getSheetByName('주문');
   if (!sh) return [];
-  return sh.getDataRange().getValues().slice(1).filter(r => r[0] && r[3] && String(r[7]) !== '출고완료')
-    .map(r => [String(r[0]), day_(r[1]), String(r[2]), String(r[3]), Number(r[4]) || 0, r[5] === '' ? Number(r[4]) || 0 : Number(r[5]) || 0, day_(r[6]), String(r[7] || ''), String(r[8] || '')]);
+  const vals = sh.getDataRange().getValues();
+  const all = vals.slice(1).filter(r => r[0] && r[3]);
+  let auto = new Map();
+  try { auto = orderAuto_(all); } catch (e) {}
+  try { // 26판: 명세표로 들어온 출고와 맞으면 주문 탭에도 바로 적는다(미출고수량·상태). 상태 값은 수식이 쓰는 '출고완료' 그대로.
+    vals.forEach((r, i) => {
+      if (!i || !r[0] || !r[3] || String(r[7]) === '출고완료') return;
+      const ord = Number(r[4]) || 0, kept = r[5] === '' ? ord : Number(r[5]) || 0, a = auto.get(String(r[0]) + '|' + String(r[3]));
+      if (a === undefined || a >= kept) return;
+      sh.getRange(i + 1, 6).setValue(a);
+      sh.getRange(i + 1, 8).setValue(a <= 0 ? '출고완료' : '일부 출고');
+      sh.getRange(i + 1, 9).setValue([String(r[8] || ''), '명세표 대조 ' + seoul_(new Date(), 'MM/dd HH:mm') + (a <= 0 ? ' 납품완료' : ' 남은 ' + a)].filter(Boolean).join(' · '));
+    });
+  } catch (e) {}
+  return all.filter(r => String(r[7]) !== '출고완료')
+    .map(r => { const ord = Number(r[4]) || 0, kept = r[5] === '' ? ord : Number(r[5]) || 0, a = auto.get(String(r[0]) + '|' + String(r[3]));
+      const remain = a === undefined ? kept : Math.max(0, Math.min(kept, a));
+      return [String(r[0]), day_(r[1]), String(r[2]), String(r[3]), ord, remain, day_(r[6]), remain < ord && /^(접수)?$/.test(String(r[7] || '')) ? '일부 출고' : String(r[7] || ''), String(r[8] || '')]; })
+    .filter(o => o[5] > 0);
+}
+/** 26판: 주문번호 없이 들어간 출고 줄(명세표 사진·저녁 루틴·앱 직접 입력)도 주문에 맞춘다.
+ *  같은 거래처·품목코드, 주문 접수일 이후 출고를 오래된 주문부터 채운다. 빼기 줄(-수량)은 그 전 출고에서 먼저 뺀다.
+ *  주문번호가 적힌 출고는 그 주문에만 센다(앱에서 이미 닫은 주문을 두 번 빼지 않음). 시트는 바꾸지 않고 계산만 한다. */
+function orderAuto_(orderRows) {
+  const sh = ledger_().getSheetByName('출고'); const out = new Map();
+  if (!sh) return out;
+  const v = sh.getDataRange().getValues().slice(1), linked = new Map(), pool = new Map();
+  v.forEach(r => {
+    const d = day_(r[0]), cust = String(r[3] || '').trim(), code = String(r[4] || '').trim(), q = Number(r[5]) || 0, no = String(r[11] || '').trim();
+    if (!d || !code || !q) return;
+    if (no) { const k = no + '|' + code; linked.set(k, (linked.get(k) || 0) + q); return; }
+    const k = cust + '|' + code; if (!pool.has(k)) pool.set(k, []); pool.get(k).push({ d: d, q: q });
+  });
+  pool.forEach(list => { // 빼기 줄은 그 날짜 이전의 가장 최근 출고부터 깎는다
+    list.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : b.q - a.q);
+    list.forEach((x, i) => { if (x.q >= 0) return; let neg = -x.q; x.q = 0;
+      for (let j = i - 1; j >= 0 && neg > 0; j--) { if (list[j].q > 0) { const t = Math.min(list[j].q, neg); list[j].q -= t; neg -= t; } } });
+  });
+  orderRows.map(r => ({ no: String(r[0]), d: day_(r[1]), cust: String(r[2] || '').trim(), code: String(r[3] || '').trim(), ord: Number(r[4]) || 0 }))
+    .sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0)
+    .forEach(o => {
+      let need = o.ord - (linked.get(o.no + '|' + o.code) || 0);
+      const list = pool.get(o.cust + '|' + o.code) || [];
+      for (const x of list) { if (need <= 0) break; if (x.q <= 0 || x.d < o.d) continue; const t = Math.min(x.q, need); x.q -= t; need -= t; }
+      out.set(o.no + '|' + o.code, Math.max(0, need));
+    });
+  return out;
 }
 /** 주문 출고 반영: qty만큼 미출고수량을 줄이고(취소면 늘리고) 상태를 맞춘다 */
 function applyOrder_(no, code, qty) {
