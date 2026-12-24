@@ -1,0 +1,41 @@
+// 화면 45판: 올린 사진 바로 읽기 카드(돌아가는 표시 → 몇 줄 넣음 / 확인 필요 고쳐 넣기)
+const {JSDOM}=require('/tmp/jt/node_modules/jsdom');const fs=require('fs');const vm=require('vm');
+const mock=require('./gasmock3.js')();
+mock.led['입력함처리']=[['처리일','파일 ID','파일 이름','종류','넣은 줄 수','결과','메모']];
+mock.led['자재'].push(['IJ-NABI','나비몸체 세트','','세트','YS']);mock.led['설정'][1][1]=new Date('2026-12-21T00:00:00Z');
+mock.g.GmailApp={search:()=>[],getMessageById:()=>null,getAliases:()=>[]};
+mock.g.CacheService={getScriptCache:()=>({get:k=>mock.cache[k]??null,put:(k,v)=>mock.cache[k]=v,remove:k=>delete mock.cache[k],removeAll:a=>a.forEach(k=>delete mock.cache[k])})};
+const names={};let nf=0;mock.g.DriveApp.getFolderById=id=>({createFile:b=>{nf++;const f='FILEID0000000000000000000'+nf;names[f]=b.name;return{getUrl:()=>'https://drive.google.com/file/d/'+f+'/view'}}});
+const trashed={};mock.g.DriveApp.getFileById=id=>({setTrashed:v=>{trashed[id]=v},getName:()=>names[id]||'?',getMimeType:()=>'image/jpeg',getDateCreated:()=>new Date(),getBlob:()=>({getBytes:()=>[1,2],getContentType:()=>'image/jpeg'})});
+let aiReply;mock.g.UrlFetchApp={fetch:()=>({getResponseCode:()=>200,getContentText:()=>JSON.stringify({stop_reason:'end_turn',content:[{type:'text',text:JSON.stringify(aiReply)}]})})};
+const ctx=vm.createContext({...mock.g,JSON,String,Number,Date,Object,Math,Map,Set,Array,isFinite,console});
+vm.runInContext(fs.readFileSync('/home/user/ismade-field-app/apps-script/Code.gs','utf8'),ctx);
+const P=o=>JSON.parse(ctx.handlePost_(JSON.stringify(o)).t);
+P({action:'setpin',who:'지훈',newPin:'1234'});P({action:'setpin',who:'박부장',newPin:'2222',pin:'1234'});P({action:'setAiKey',pin:'1234',key:'sk-ant-api03-aaaaaaaaaaaaaaaaaaaaaaaa'});
+const ok=(name,cond,extra)=>console.log(cond?'통과':'실패 ✗',name,extra===undefined?'':extra);
+const html=fs.readFileSync('/home/user/ismade-field-app/app/src/main/assets/index.html','utf8');const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const T=new Date().toISOString().slice(0,10);
+async function open(store,delay){let w;const calls=[];const Native={getUrl:()=>'u',setUrl(){},copy(){},share(){},checkUi(){},setAlerts(j){calls.push({native:JSON.parse(j)})},request(id,m,body){const b=JSON.parse(body);calls.push(b);setTimeout(()=>{const r=ctx.doPost({postData:{contents:body}});w.__resp(id,true,r.t)},b.action==='readRun'?delay*3:delay)}};
+  const dom=new JSDOM(html,{runScripts:'dangerously',pretendToBeVisual:true,url:'https://localhost/',beforeParse(x){w=x;x.Native=Native;x.scrollTo=()=>{};x.CSS={escape:q=>q};Object.defineProperty(x,'localStorage',{value:{getItem:k=>store[k]??null,setItem:(k,v)=>store[k]=String(v),removeItem:k=>delete store[k]}})}});
+  dom.window.addEventListener('error',e=>console.log('ERR',e.message));return {dom,w,calls,d:dom.window.document}}
+const day=n=>new Date(Date.now()+n*86400000).toISOString().slice(0,10);
+mock.led['품목'].push(['E-S-26','나비 소 · 낱개 · 탄탄 방송용','E','S','나비',5,10,50,26,'나비 소','사용'],['E-L-26','나비 대 · 낱개 · 탄탄 방송용','E','L','나비',5,10,50,26,'나비 대','사용']);delete mock.cache['master3'];
+ok('박부장은 서버에서 막힘',P({action:'bcSave',pin:'2222',id:'x1',date:day(5),code:'E-S-26',exp:10}).ok===false);
+(async()=>{
+ const st=async(pin,who)=>{const a=await open({'field.pin':pin,'field.by':who},20);await wait(900);a.w.renderStock();return a};
+ let a=await st('2222','박부장');ok('박부장 화면엔 방송 입력 칸 안 보임',a.d.getElementById('bcCard').hidden===true);
+ a=await st('1234','지훈');const d=a.d;ok('지훈님 화면엔 보임',d.getElementById('bcCard').hidden===false);
+ const opts=[...d.getElementById('bcCode').options].map(o=>o.value);ok('코드 고르기엔 26번만',opts.length===2&&opts.every(x=>/-26$/.test(x)),opts.join(','));
+ d.getElementById('bcDate').value=day(5);d.getElementById('bcCode').value='E-L-26';d.getElementById('bcExp').value='40';d.getElementById('bcMemo').value='MD 통화';
+ d.getElementById('bcSave').click();await wait(1200);
+ const sh=mock.led['방송'];ok('장부 방송 탭에 적힘',sh&&sh.some(r=>r[1]==='E-L-26'&&r[2]===40&&r[4]==='지훈'),JSON.stringify(sh));
+ ok('화면 목록에 뜸',/E-L-26/.test(d.getElementById('bcList').textContent)&&/목표 36개/.test(d.getElementById('bcList').textContent));
+ ok('생산 계획 칸에도 뜸',/E-L-26 36개 중/.test(d.getElementById('plan').textContent));
+ d.querySelector('[data-bcedit]').click();ok('고치기 누르면 칸에 채워짐',d.getElementById('bcExp').value==='40'&&d.getElementById('bcSave').textContent==='고친 대로 저장');
+ d.getElementById('bcExp').value='60';d.getElementById('bcSave').click();await wait(1200);
+ ok('고치면 같은 줄이 바뀜(새 줄 안 생김)',sh.filter(r=>r[1]==='E-L-26').length===1&&sh.find(r=>r[1]==='E-L-26')[2]===60,JSON.stringify(sh));
+ let del=d.querySelector('[data-bcdel]');del.click();ok('지우기 한 번은 확인만',/한 번 더/.test(del.textContent)&&sh.find(r=>r[1]==='E-L-26')[2]===60);
+ del.click();await wait(1200);
+ ok('두 번 누르면 지움(줄은 남고 0, 메모에 지움)',sh.find(r=>r[1]==='E-L-26')[2]===0&&/지움 · 지훈/.test(sh.find(r=>r[1]==='E-L-26')[3]));
+ ok('목록에서 빠짐',!/E-L-26/.test(d.getElementById('bcList').textContent));
+ process.exit(0)})();

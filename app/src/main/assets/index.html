@@ -542,6 +542,14 @@ details.adv summary{cursor:pointer;min-height:48px;display:flex;align-items:cent
     <div id="stockMain">
     <div class="notice" id="stockNotice" hidden></div>
     <div class="plan" id="plan"></div>
+    <div class="card" id="bcCard" hidden>
+      <h3 style="margin:0 0 6px">방송 일정 (탄탄 방송용)</h3>
+      <p class="note" style="margin:0 0 8px">탄탄과 정한 예상 출고를 넣으면, 방송 전에 그 90%를 만들도록 '생산 필요'에 올라가요. 방송 3일 전까지 모자라면 알림이 가요.</p>
+      <div id="bcList"></div>
+      <div class="two"><label class="lab">방송일<input type="date" id="bcDate"></label><label class="lab">품목 코드<select id="bcCode"></select></label></div>
+      <div class="two"><label class="lab">예상 출고 (개)<input type="number" inputmode="numeric" id="bcExp" placeholder="0"></label><label class="lab">메모<input id="bcMemo" placeholder="예: 탄탄 김 MD와 통화"></label></div>
+      <div class="two"><button class="primary" id="bcSave">방송 일정 넣기</button><button class="ghost" id="bcNew" hidden>새로 넣기</button></div>
+    </div>
     <h2>제품 재고</h2>
     <div class="card" id="prodStock"></div>
     <button class="ghost more-btn" id="goMat">자재 재고는 '자재' 탭에서 봐요</button>
@@ -997,6 +1005,24 @@ function renderList(){
     return `<div class="dhead">${esc(d)}<span>출고 ${fmt(s('out'))} · 생산 ${fmt(s('prod'))} · ${g[d].length}건</span></div><div class="list">${g[d].map(e=>entryRow(e,!readOnly)).join('')}</div>`}).join('')}
 
 /* ---------- stock view (현장 장부 계산) ---------- */
+// 화면 66판: 방송 일정 넣기·고치기·지우기 (지훈님·아버님만). 서버가 다시 권한을 확인해요.
+let BCEDIT='';
+function renderBc(bc){const c=$('bcCard');if(!c)return;c.hidden=!money();if(c.hidden)return;
+  const sel=$('bcCode'),cur=sel.value,codes=M.items.map(i=>i[0]).filter(x=>/-26$/.test(x));const all=codes.length?codes:M.items.map(i=>i[0]);
+  if(sel.dataset.n!==String(all.length)){sel.innerHTML=all.map(x=>`<option value="${esc(x)}">${esc(x)} ${esc(shortName((item(x)||[])[1]||''))}</option>`).join('');sel.dataset.n=String(all.length);if(cur)sel.value=cur}
+  $('bcList').innerHTML=bc.length?bc.map(b=>`<div class="st"><div><div class="c">${esc(b.date.slice(5).replace('-','/'))} ${esc(b.code)}</div><div class="n">예상 ${fmt(b.exp)}개 · 목표 ${fmt(b.target)}개${b.memo?' · '+esc(b.memo):''}</div></div><button class="ghost" data-bcedit="${esc(b.id)}">고치기</button><button class="ghost" data-bcdel="${esc(b.id)}">지우기</button></div>`).join(''):'<div class="empty">앞으로 잡힌 방송이 없어요</div>'}
+function bcForm(b){BCEDIT=b?b.id:'';$('bcDate').value=b?b.date:'';if(b)$('bcCode').value=b.code;$('bcExp').value=b?b.exp:'';$('bcMemo').value=b?b.memo:'';$('bcSave').textContent=b?'고친 대로 저장':'방송 일정 넣기';$('bcNew').hidden=!b}
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-bcedit],[data-bcdel],#bcSave,#bcNew');if(!t)return;
+  if(t.id==='bcNew'){bcForm(null);return}
+  if(t.dataset.bcedit){const b=(ST&&ST.bc||[]).find(x=>x.id===t.dataset.bcedit);if(b){bcForm(b);$('bcDate').scrollIntoView&&$('bcDate').scrollIntoView({block:'center'})}return}
+  if(t.dataset.bcdel){if(!t.dataset.armed){t.dataset.armed='1';t.textContent='한 번 더 누르면 지워요';t.classList.add('warn');setTimeout(()=>{if(t.isConnected){delete t.dataset.armed;t.textContent='지우기';t.classList.remove('warn')}},6000);return}
+    const op={action:'bcDel',id:t.dataset.bcdel};if(ST&&ST.bc)ST.bc=ST.bc.filter(x=>x.id!==op.id);if(BCEDIT===op.id)bcForm(null);renderStock();enqueue(op).then(()=>toast(pending.includes(op)?'폰에 저장해 뒀어요. 인터넷 되면 장부에서 지워요':FAILED.some(f=>f.op===op)?'장부가 지우기를 받지 않았어요':'방송 일정을 지웠어요'));return}
+  if(t.id==='bcSave'){const date=$('bcDate').value,code=$('bcCode').value,exp=Number($('bcExp').value);
+    if(!date){toast('방송일을 골라 주세요');return}if(!code){toast('품목 코드를 골라 주세요');return}if(!(exp>0)){toast('예상 출고 수량을 넣어 주세요');return}
+    const id=BCEDIT||('bc'+newId());const op={action:'bcSave',id,date,code,exp,memo:$('bcMemo').value.trim()};
+    if(ST){ST.bc=(ST.bc||[]).filter(x=>x.id!==id).concat([{id,date,code,exp,memo:op.memo,target:Math.ceil(exp*0.9),have:((ST.items.find(r=>r[0]===code)||[])[1])||0}]).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0)}
+    bcForm(null);renderStock();enqueue(op).then(()=>toast(pending.includes(op)?'폰에 저장해 뒀어요. 인터넷 되면 장부에 적어요':FAILED.some(f=>f.op===op)?'장부가 방송 일정을 받지 않았어요':'방송 일정을 저장했어요'));return}
+});
 function renderStock(){renderCount();
   if(!ST){$('stockNotice').hidden=false;$('stockNotice').textContent='현장 장부에 연결되면 재고가 나와요.';$('plan').innerHTML='';$('plan').className='plan';$('prodStock').innerHTML='<div class="empty">-</div>';return}
   $('stockNotice').hidden=started()&&!testMode();
@@ -1007,6 +1033,7 @@ function renderStock(){renderCount();
   $('plan').innerHTML=lines.length?`<h3>생산 필요 ${need.length}종</h3>`+lines.map(([ln,v])=>`<p><b>${esc(ln)}</b> ${fmt(v.q)}개 · 약 ${v.d<0.5?'반나절':(Math.round(v.d*2)/2)+'일'} · ${esc(v.items.join(', '))}</p>`).join(''):`<h3>지금 생산이 급한 품목은 없어요</h3><p>주문 품목은 다시 조립 기준 아래로 내려가면, 온라인·재고 품목은 바닥나면 50개씩 여기에 모여요.</p>`;
   const bc=(ST.bc||[]);if(bc.length)$('plan').innerHTML+=`<h3>방송 준비 (예상 출고의 90%)</h3>`+bc.map(b=>`<p><b>방송 ${esc(b.date.slice(5).replace('-','/'))}</b> ${esc(b.code)} ${fmt(b.target)}개 중 ${fmt(Math.max(0,b.have))}개 있음${b.have>=b.target?' · 다 만듦':' · '+fmt(b.target-Math.max(0,b.have))+'개 더'}</p>`).join('');
   $('plan').className='plan '+(lines.length||bc.some(b=>b.have<b.target)?'alert':'calm');
+  renderBc(bc);
   const pr=ST.items.filter(r=>live(item(r[0]))||!item(r[0])||r[1]!==0).sort((a,b)=>(b[3]>0)-(a[3]>0)||a[1]-b[1]);
   $('prodStock').innerHTML=pr.length?pr.map(r=>{const i=item(r[0]);return `<div class="st"><div><div class="c">${esc(r[0])}</div><div class="n">${esc(i?shortName(i[1]):'')}</div></div>${!started()?(r[6]==null?'<span class="pill">실사 전</span>':'<span class="pill ok">실사 수량</span>'):testMode()?'<span class="pill">시험</span>':r[1]<0?'<span class="pill neg">확인 필요</span>':r[3]>0?'<span class="pill low">생산 필요</span>':'<span class="pill ok">충분</span>'}<div class="v">${!started()?(r[6]==null?'-':fmt(r[6])):fmt(r[1])}</div></div>`}).join(''):'<div class="empty">없음</div>';
   const pre=!started();
@@ -1133,7 +1160,7 @@ function plainErr(m){m=String(m||'').replace(/^(Error|Exception|TypeError|Refere
   if(/권한|permission/i.test(m))return'이 기록을 넣을 권한이 없어요';
   if(/[a-z]{4,}\.[a-z]|undefined|null|Cannot|is not/i.test(m))return'장부에 넣다가 문제가 생겼어요. 잠시 뒤 다시 보내 주세요 (계속되면 지훈님께)';
   return m||'장부가 받지 않았어요'}
-const OPNAME={undoChange:'되돌리기',add:'입력',update:'고친 기록',delete:'지운 기록',photo:'사진',pay:'입금',unpay:'입금 취소',arbase:'기초 미수금',countSave:'실사 수량',countDone:'실사 마감',tableAdd:'온라인 출고'};
+const OPNAME={undoChange:'되돌리기',add:'입력',update:'고친 기록',delete:'지운 기록',photo:'사진',pay:'입금',unpay:'입금 취소',arbase:'기초 미수금',countSave:'실사 수량',countDone:'실사 마감',tableAdd:'온라인 출고',bcSave:'방송 일정',bcDel:'방송 일정 지우기'};
 function failOp(op,m){FAILED.push({op,why:plainErr(m),at:Date.now()});saveFailed();renderFailed()}
 function renderFailed(){let b=document.getElementById('failBar');if(!FAILED.length){if(b)b.remove();return}
   if(!b){b=document.createElement('div');b.id='failBar';b.className='failbar';document.body.appendChild(b)}

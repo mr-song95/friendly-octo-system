@@ -142,9 +142,9 @@ const BC_RATE = 0.9, BC_WARN_DAYS = 3;
 function broadcasts_(bcRows, stockRows) {
   const today = seoul_(new Date(), 'yyyy-MM-dd'), have = new Map();
   (stockRows || []).forEach(r => { if (r[0]) have.set(String(r[0]), Number(r[2]) || 0); });
-  return (bcRows || []).filter(r => r[0] && r[1] && Number(r[2]) > 0).map(r => {
-    const d = day_(r[0]), code = String(r[1]).trim(), exp = Number(r[2]) || 0;
-    return { date: d, code: code, exp: exp, target: Math.ceil(exp * BC_RATE), have: have.has(code) ? have.get(code) : 0 };
+  return (bcRows || []).map((r, i) => ({ r: r, row: i + 2 })).filter(x => x.r[0] && x.r[1] && Number(x.r[2]) > 0).map(x => {
+    const r = x.r, d = day_(r[0]), code = String(r[1]).trim(), exp = Number(r[2]) || 0;
+    return { date: d, code: code, exp: exp, target: Math.ceil(exp * BC_RATE), have: have.has(code) ? have.get(code) : 0, memo: String(r[3] || ''), id: String(r[5] || 'row' + x.row) };
   }).filter(b => b.date >= today).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.code < b.code ? -1 : 1);
 }
 
@@ -503,8 +503,9 @@ function orders_() {
   if (!sh) return [];
   const vals = sh.getDataRange().getValues();
   const all = vals.slice(1).filter(r => r[0] && r[3]);
-  let auto = new Map();
-  try { auto = orderAuto_(all); } catch (e) {}
+  let auto = new Map(), shown = new Map();
+  try { auto = orderAuto_(all); shown = auto; } catch (e) {}
+  try { const ex = slipOut_(); if (ex.length) shown = orderAuto_(all, ex); } catch (e) {} // 명세표 사진을 올려 바로 읽고 맞으면(보내기 대기·보냄) 화면·알림에서 바로 닫는다. 장부 적기는 출고 줄이 들어온 뒤.
   try { // 26판: 명세표로 들어온 출고와 맞으면 주문 탭에도 바로 적는다(미출고수량·상태). 상태 값은 수식이 쓰는 '출고완료' 그대로.
     vals.forEach((r, i) => {
       if (!i || !r[0] || !r[3] || String(r[7]) === '출고완료') return;
@@ -516,7 +517,7 @@ function orders_() {
     });
   } catch (e) {}
   return all.filter(r => String(r[7]) !== '출고완료')
-    .map(r => { const ord = Number(r[4]) || 0, kept = r[5] === '' ? ord : Number(r[5]) || 0, a = auto.get(String(r[0]) + '|' + String(r[3]));
+    .map(r => { const ord = Number(r[4]) || 0, kept = r[5] === '' ? ord : Number(r[5]) || 0, a = shown.get(String(r[0]) + '|' + String(r[3]));
       const remain = a === undefined ? kept : Math.max(0, Math.min(kept, a));
       return [String(r[0]), day_(r[1]), String(r[2]), String(r[3]), ord, remain, day_(r[6]), remain < ord && /^(접수)?$/.test(String(r[7] || '')) ? '일부 출고' : String(r[7] || ''), String(r[8] || '')]; })
     .filter(o => o[5] > 0);
@@ -524,10 +525,19 @@ function orders_() {
 /** 26판: 주문번호 없이 들어간 출고 줄(명세표 사진·저녁 루틴·앱 직접 입력)도 주문에 맞춘다.
  *  같은 거래처·품목코드, 주문 접수일 이후 출고를 오래된 주문부터 채운다. 빼기 줄(-수량)은 그 전 출고에서 먼저 뺀다.
  *  주문번호가 적힌 출고는 그 주문에만 센다(앱에서 이미 닫은 주문을 두 번 빼지 않음). 시트는 바꾸지 않고 계산만 한다. */
-function orderAuto_(orderRows) {
+/** 올려서 읽은 출고명세표(신영, 확인 끝난 것) 줄 중 아직 출고 탭에 같은 날짜·코드 줄이 없는 것 */
+function slipOut_() {
+  const out = [];
+  sendRows_().filter(x => /^(보내기 대기|보냄)$/.test(x.status) && x.date).forEach(x => (x.lines || []).forEach(l => {
+    const q = Number(l.qty) || 0; if (!l.code || !q || l.online) return; out.push(['' + x.date, '명세표 사진', '', 'SY', String(l.code), q, '', '', '', '', '', '']); }));
+  return out;
+}
+function orderAuto_(orderRows, extra) {
   const sh = ledger_().getSheetByName('출고'); const out = new Map();
   if (!sh) return out;
-  const v = sh.getDataRange().getValues().slice(1), linked = new Map(), pool = new Map();
+  let v = sh.getDataRange().getValues().slice(1);
+  if (extra && extra.length) { const has = new Set(v.map(r => day_(r[0]) + '|' + String(r[3] || '').trim() + '|' + String(r[4] || '').trim())); v = v.concat(extra.filter(r => !has.has(r[0] + '|' + r[3] + '|' + r[4]))); }
+  const linked = new Map(), pool = new Map();
   v.forEach(r => {
     const d = day_(r[0]), cust = String(r[3] || '').trim(), code = String(r[4] || '').trim(), q = Number(r[5]) || 0, no = String(r[11] || '').trim();
     if (!d || !code || !q) return;
@@ -743,6 +753,38 @@ function dueAlerts_() {
     else if (due < today) out.push({ id: 'due:late:' + no + ':' + code + ':' + today, kind: 'due', title: '납기 지남 (' + due + ')', body: what });
   });
   return out;
+}
+// 26판: 방송 일정 넣기·고치기·지우기(지훈님·아버님만). 지울 때 줄을 없애지 않고 예상 출고를 0으로, 메모에 '지움'을 남긴다.
+const BC_HEAD = ['방송일', '품목코드', '예상 출고', '메모', '넣은 사람', 'id'];
+function bcSheet_() {
+  const L = ledger_(); let sh = L.getSheetByName('방송');
+  if (!sh) { sh = L.insertSheet('방송'); sh.getRange(1, 1, 1, BC_HEAD.length).setValues([BC_HEAD]); sh.setFrozenRows(1); }
+  if (String(sh.getRange(1, 6).getValue()) !== 'id') sh.getRange(1, 6).setValue('id');
+  return sh;
+}
+function bcFind_(sh, id) {
+  const v = sh.getDataRange().getValues();
+  for (let i = 1; i < v.length; i++) if (String(v[i][5] || 'row' + (i + 1)) === String(id)) return i + 1;
+  return 0;
+}
+function bc_(b, me) {
+  if (!money_(me)) throw new Error('방송 일정은 지훈님·아버님만 바꿀 수 있어요');
+  const sh = bcSheet_(), id = String(b.id || '').slice(0, 40);
+  if (!id) throw new Error('id가 없어요');
+  const n = bcFind_(sh, id);
+  if (b.action === 'bcDel') {
+    if (!n) return;
+    const memo = String(sh.getRange(n, 4).getValue() || '');
+    sh.getRange(n, 3).setValue(0);
+    sh.getRange(n, 4).setValue([memo, '지움 · ' + me.who + ' · ' + seoul_(new Date(), 'yyyy-MM-dd HH:mm')].filter(Boolean).join(' · '));
+    return;
+  }
+  const date = String(b.date || '').slice(0, 10), code = newCode_(b.code), exp = Math.round(Number(b.exp));
+  if (!/^\d{4}-\d\d-\d\d$/.test(date)) throw new Error('방송일을 골라 주세요');
+  if (!master_().items.some(i => i[0] === code)) throw new Error('품목 탭에 없는 코드예요: ' + code);
+  if (!(exp > 0 && exp < 100000)) throw new Error('예상 출고 수량을 넣어 주세요');
+  const row = [date, code, exp, String(b.memo || '').slice(0, 100), me.who, id];
+  if (n) sh.getRange(n, 1, 1, 6).setValues([row]); else sh.appendRow(row);
 }
 function stockAlerts_() {
   const st = stock_();
@@ -1023,7 +1065,7 @@ function handlePost0_(contents) {
     catch (e) { return out_({ ok: false, error: String(e.message || e) }); } finally { lock.releaseLock(); }
   }
   if (b.action === 'fileView') { try { return out_(fileView_(b, me)); } catch (e) { return out_({ ok: false, error: String(e.message || e) }); } }
-  if ((b.action === 'config' || b.action === 'pay' || b.action === 'unpay' || b.action === 'arbase' || b.action === 'countDone') && !money_(me)) return out_({ ok: false, error: '권한이 없어요' });
+  if ((b.action === 'config' || b.action === 'pay' || b.action === 'unpay' || b.action === 'arbase' || b.action === 'countDone' || b.action === 'bcSave' || b.action === 'bcDel') && !money_(me)) return out_({ ok: false, error: '권한이 없어요' });
   if (b.row) b.row.by = me.who;   // 입력자는 번호로 정해진다
   if (b.action === 'photo') b.by = me.who;
   const lock = LockService.getScriptLock();
@@ -1074,6 +1116,8 @@ function handlePost0_(contents) {
       }
     } else if (b.action === 'pay' || b.action === 'unpay' || b.action === 'arbase') {
       pay_(b, me);
+    } else if (b.action === 'bcSave' || b.action === 'bcDel') {
+      bc_(b, me);
     } else if (b.action === 'countSave') {
       countSave_(b, me);
     } else if (b.action === 'countDone') {

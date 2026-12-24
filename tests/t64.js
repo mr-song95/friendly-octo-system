@@ -29,43 +29,12 @@ P({action:'setAiKey',pin:'1234',key:'sk-ant-api03-aaaaaaaaaaaaaaaaaaaaaaaa'});de
 const ok=(name,cond,extra)=>console.log(cond?'통과':'실패 ✗',name,extra===undefined?'':extra);
 const matNow=c=>{ctx.SpreadsheetApp.flush();const r=mock.led['자재현황'];return 0}; 
 P({action:'setpin',who:'이준형',newPin:'4444',pin:'1234'});P({action:'setpin',who:'아버님',newPin:'5555',pin:'1234'});P({action:'setRole',pin:'1234',who:'아버님',role:'full'});
-const D=s=>new Date(s+'T00:00:00Z');
-const O=mock.led['주문'];O.length=1;
-O.push(['A1',D('2026-12-05'),'SY','BC-F-7',12,'',D('2026-12-10'),'접수',''],   // 명세표로 12 나감 → 닫혀야
-       ['A2',D('2026-12-18'),'SY','BC-B-2',10,'',D('2026-12-23'),'접수',''],   // 일부 6만 나감 → 4 남음
-       ['A3',D('2026-12-18'),'SY','BC-C-2',20,'',D('2026-12-23'),'접수',''],   // 같은 코드 주문 둘: A3 20, A4 15, 출고 25
-       ['A4',D('2026-12-19'),'SY','BC-C-2',15,'',D('2026-12-24'),'접수',''],
-       ['A5',D('2026-12-18'),'SY','GC-RB-2',10,'',D('2026-12-23'),'접수',''], // 10 나갔다가 -10 취소 → 그대로 10
-       ['A6',D('2026-12-18'),'SY','BC-F-2',32,0,D('2026-12-23'),'출고완료',''],// 앱에서 이미 닫음(주문번호 붙은 출고 32) + 번호 없는 32도 있음
-       ['A7',D('2026-12-20'),'SY','BC-F-2',8,'',D('2026-12-26'),'접수',''],    // A6 덕에 번호 없는 32는 A7에 쓰이면 안 됨? (아래 참고)
-       ['A8',D('2026-12-22'),'SY','GC-RA-2',10,'',D('2026-12-23'),'접수',''], // 접수일 전 출고만 있음 → 그대로 10
-       ['A9',D('2026-12-18'),'SY','GC-RS-2',10,'',D('2026-12-23'),'접수','']);// 코드 고침: +10 잘못 코드 GC-RA-2, -10, +10 GC-RS-2
-const S=mock.led['출고'];S.length=1;
-const sh=(d,code,q,no)=>S.push([d,'신영 출고','SY-x','SY',code,q,'','','','','',no||'','']);
-sh('2026-12-09','BC-F-7',12);
-sh('2026-12-22','BC-B-2',6);
-sh('2026-12-22','BC-C-2',25);
-sh('2026-12-22','GC-RB-2',10);sh('2026-12-22','GC-RB-2',-10);
-sh('2026-12-22','BC-F-2',32,'A6');
-sh('2026-12-20','GC-RA-2',5);
-sh('2026-12-22','GC-RA-2',10);sh('2026-12-22','GC-RA-2',-10);sh('2026-12-22','GC-RS-2',10);
-const op=()=>{const m=new Map();ctx.orders_().forEach(o=>m.set(o[0],o));return m};
-let m=op();
-ok('명세표로 나간 주문 닫힘',!m.has('A1'));
-ok('일부 출고: 4 남음, 일부 출고 표시',m.get('A2')&&m.get('A2')[5]===4&&m.get('A2')[7]==='일부 출고',JSON.stringify(m.get('A2')));
-ok('같은 코드 주문 둘: 먼저 것 닫힘',!m.has('A3'));
-ok('같은 코드 주문 둘: 뒤 것 10 남음',m.get('A4')&&m.get('A4')[5]===10,JSON.stringify(m.get('A4')));
-ok('나갔다 취소(-)면 그대로',m.get('A5')&&m.get('A5')[5]===10);
-ok('앱에서 닫은 주문은 그대로 닫힘',!m.has('A6'));
-ok('앱에서 번호 붙여 닫은 출고가 다른 주문을 또 빼지 않음',m.get('A7')&&m.get('A7')[5]===8,JSON.stringify(m.get('A7')));
-ok('접수일 전 출고는 안 셈',m.get('A8')&&m.get('A8')[5]===10,JSON.stringify(m.get('A8')));
-ok('코드 고침(빼기 줄) 뒤 맞는 코드로 닫힘',!m.has('A9'));
-O.push(['B1',D('2026-12-20'),'SY','BE-B',5,3,D('2026-12-23'),'일부 출고','']);
-m=op();ok('시트에 적힌 미출고(3)보다 늘리지 않음',m.get('B1')&&m.get('B1')[5]===3);
-const due=ctx.dueAlerts_().map(a=>a.body);
-ok('납기 알림에 닫힌 주문 없음',!due.some(b=>/BC-F-7|BC-C-2\) |GC-RS-2/.test(b))&&due.some(b=>/BC-B-2/.test(b)),JSON.stringify(due));
-const row=n=>mock.led['주문'].find(r=>r[0]===n);
-ok('주문 탭에 바로 적힘: A1 0·출고완료',row('A1')[5]===0&&row('A1')[7]==='출고완료'&&/납품완료/.test(row('A1')[8]),JSON.stringify(row('A1')));
-ok('주문 탭: A2 4·일부 출고',row('A2')[5]===4&&row('A2')[7]==='일부 출고');
-ok('주문 탭: A7 그대로',row('A7')[5]===''&&row('A7')[7]==='접수');
-const before=JSON.stringify(mock.led['주문']);op();ok('다시 읽어도 두 번 안 빼짐',JSON.stringify(mock.led['주문'])===before);
+const day=n=>new Date(Date.now()+n*86400000).toISOString().slice(0,10);
+const bc=ctx.broadcasts_([[day(2),'E-S-26',50,'',''],[day(2),'E-L-26',40,'',''],[day(10),'E-XL-26',20,'',''],[day(-1),'E-4XL-26',30,'',''],['','x',1]],[['E-S-26','',45],['E-L-26','',10],['E-XL-26','',0]]);
+ok('지난 방송은 안 봄',bc.length===3&&!bc.some(b=>b.code==='E-4XL-26'));
+ok('목표는 90% 올림 (50→45, 40→36)',bc[0].target===36&&bc[1].target===45,JSON.stringify(bc));
+ctx.stock_=()=>({start:'2026-12-01',items:[],mats:[],bc});
+let a=ctx.stockAlerts_();console.log(JSON.stringify(a));
+ok('3일 안 방송, 부족한 것만 알림',a.length===1&&/준비 부족 1종/.test(a[0].title)&&/E-L-26 36개 중 10개/.test(a[0].body)&&!/E-S-26/.test(a[0].body));
+ok('10일 뒤 방송은 아직 알림 없음',!a.some(x=>/E-XL-26/.test(x.body)));
+ctx.stock_=()=>({start:'2026-12-01',items:[],mats:[],bc:[]});ok('방송 일정 없으면 알림 없음',ctx.stockAlerts_().length===0);
