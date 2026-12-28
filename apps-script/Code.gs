@@ -171,7 +171,7 @@ function readAll_(me) {
   const o = { ok: true, entries: me && me.role === 'online' ? [] : entries, cfg: money_(me) ? cfg : {}, base: base, me: me || null };
   if (me && me.role === 'online') { // 9판: 온라인만 → 품목 이름(코드 맞추기용)과 온라인 출고 표만
     try { const m = master_(); o.master = { items: m.items, dests: [], mats: [], sups: [], prices: [] }; } catch (e) { o.masterError = String(e); }
-    o.tables = tables_(me); try { o.uiv = uiVer_(); } catch (e) {} o.server = 26; try { o.reads = readList_(me); } catch (e) {}
+    o.tables = tables_(me); try { o.uiv = uiVer_(); } catch (e) {} o.server = 27; try { o.reads = readList_(me); } catch (e) {}
     return o;
   }
   if (me) {
@@ -187,7 +187,7 @@ function readAll_(me) {
     try { o.count = memo_('count', countView_); } catch (e) { o.countError = String(e); }
     o.tables = memo_('tables:' + me.who + ':' + me.role, () => tables_(me));
     try { o.uiv = uiVer_(); } catch (e) {}
-    o.server = 26;
+    o.server = 27;
     try { o.reads = readList_(me); } catch (e) { o.readsError = String(e); }
     try { const v = props_().getProperty('alertPoll:' + me.who); if (v) o.myPoll = JSON.parse(v); } catch (e) {}
   }
@@ -1614,7 +1614,7 @@ function aiReadFactory_(parts, kind) {
   const hints = Object.keys(matHints_()).map(k => k + ' → ' + matHints_()[k]).join('\n');
   const want = kind === 'in' ? '자재 입고 전표(거래명세표)로 올린 사진입니다.' : kind === 'prod' ? '생산 일보로 올린 사진입니다.' : '공장 서류 사진입니다. 종류부터 정하세요.';
   const prompt = '아이에스메이드(빨래건조대 공장) ' + want + ' 서류 종류(kind)를 정하고 날짜와 줄마다 수량을 읽으세요.' + SAFE + '\n\n' +
-    '[자재전표] 날짜, 공급자, 줄마다 품명·수량·단가·공급가액. 자재코드는 아래 자재 목록에서만 고르고, 같은 자재인지 확실하지 않으면 code를 비웁니다(코드를 지어내지 않음). 매입처코드는 매입처 목록에서 고릅니다. 전잔금·합계 줄은 줄로 넣지 않습니다.\n' +
+    '[자재전표] 날짜, 공급자, 줄마다 품명·수량·단가·공급가액. 자재코드는 아래 자재 목록에서만 고르고, 같은 자재인지 확실하지 않으면 code를 비웁니다(코드를 지어내지 않음). 매입처코드는 매입처 목록에서 고릅니다. 전잔금·합계 줄은 줄로 넣지 않습니다. 세트의 번호 부품만 따로 받은 줄(예: \'흑.16x19 1번 1포 보충\')은 세트 코드가 아니라 자재 목록의 그 번호 부품(예: 흑16×19 1번)을 고르고, 단가·금액이 없어도 줄로 넣습니다. 수량이 포·묶음으로 적혀 있고 자재 이름에 \'1포=○개\'가 있으면 개수로 바꿔 qty에 넣고 note에 \'1포=○개로 바꿈\'이라고 적습니다. 개수가 이름에 없으면 적힌 수 그대로 둡니다.\n' +
     '최근 고른 코드(참고):\n' + hints + '\n\n' +
     '[생산일보] 손으로 숫자가 적힌 칸만 읽습니다. 품목코드 = 줄의 코드 + 칸(목적지) 번호. 코드 = ①박스-②제품-③목적지. ①BC 블랙 카톤, BE 블랙 낱개(탱크·컴팩트), GC 그레이 카톤, GE 그레이 낱개, GV 그레이 비닐(퍼팩트·라이트), 나비·이동형은 C 카톤·E 낱개. ②소 A, 중 M, 대 B, 특대 C, 4단특대 F, 이동형 H, 컴팩트/라이트 미니 RS·소 RA·대 RB, 나비 소 S·대 L·특대 XL·4단특대 4XL, 퍼팩트 특대는 CW, 퍼팩트 4단특대는 FW. ③목적지 번호(1 쿠팡PB, 2 쿠팡로켓, 3 롯데마트, 4 롯데MAXX, 5 심스리빙, 7 대흥코리아(도매), 10 한울트레이딩(수출), 13 빅마켓, 20 칠산, 21 명인물류, 22 탄탄, 23 키친센스, 24 에버마켓, 25 이마트). 번호 없는 온라인 낱개 칸은 낱개 코드(예: 퍼팩트 소→GE-A, 나비 대→E-L, 이동형→E-H), 도매·재고 칸은 카톤 코드 번호 없이(예: BC-F, C-XL). 탄탄(22)·에버마켓(24)은 낱개 E(예: E-XL-22). 옛 1쪽 양식의 번호 칸은 카톤으로 적고 note에 \'옛 양식, 포장 확인 필요\'. \'카펙스\'로 보이는 글씨는 컴팩트. 알루미늄(알미늄·타원)은 단종이라 줄로 넣지 않고 unclear 칸에 적습니다. 품목 목록에 없는 코드는 code를 비우고 name에 제품·칸을 적습니다.\n\n' +
     '[출고명세표] kind만 출고명세표로 하고 lines는 비웁니다.\n\n' +
@@ -1659,8 +1659,28 @@ function readCheck_(r, a, keepSrc) {
   if (ck.dateGuess && !keepSrc) problems.push('날짜를 확인해 주세요');
   if (r.date > seoul_(new Date(Date.now() + 86400000), 'yyyy-MM-dd')) problems.push('날짜가 앞날이에요(' + r.date + ')');
   if (!r.lines.length) problems.push('읽은 줄이 없어요');
+  // 29판: 장부에 같은 날 같은 것이 이미 있으면 그 줄만 빼고 나머지는 넣는다(지훈님 12/28 '겹쳐도 그대로 넣기' 없앰).
+  //  자재 입고 = 같은 날·같은 매입처·같은 자재코드, 온라인 출고 = 같은 날·같은 판매처·같은 코드(없으면 이름). 취소 줄과 합쳐 남은 수량이 있을 때만 겹침.
+  //  생산은 '이미 있어도 더 넣기'를 남긴다(겹칠 때만 보임). 한 서류 안의 같은 코드 두 줄은 겹침으로 보지 않는다.
+  ck.dup = []; ck.replace = []; delete ck.mode;
+  r.lines.forEach(l => { delete l.dup; delete l.dupQty; });
+  try {
+    if (kind === 'in' || kind === 'prod') {
+      const sh = ledger_().getSheetByName(kind === 'in' ? '입고' : '생산'); const v = sh.getDataRange().getValues().slice(1);
+      const ci = kind === 'in' ? 2 : 1, qi = kind === 'in' ? 3 : 2, have = {}, sup = kind === 'in' ? String(ck.supCode || '') : '';
+      v.forEach(x => { if (day_(x[0]) !== r.date) return; if (String(x[kind === 'in' ? 8 : 3]).indexOf('사진 읽기 ' + r.id) >= 0) return;
+        if (kind === 'in' && sup && String(x[1] || '') && String(x[1]) !== sup) return;
+        const c = String(x[ci]); if (!c) return; have[c] = (have[c] || 0) + (Number(String(x[qi]).replace(/,/g, '')) || 0); });
+      r.lines.forEach(l => { if (l.code && have[l.code] > 0) { if (kind === 'in') { l.dup = true; l.dupQty = have[l.code]; } else ck.dup.push(l.code + ' ' + have[l.code] + '개'); } });
+    } else if (kind === 'onl') {
+      const t = tableRead_(ruleOf_('온라인 출고'), { who: '지훈', role: 'admin' }).rows; const have = {};
+      t.forEach(x => { if (String(x[0]).slice(0, 10) !== r.date || String(x[1]) !== r.seller) return; const k = String(x[2] || x[3]); have[k] = (have[k] || 0) + (Number(x[4]) || 0); });
+      r.lines.forEach(l => { const k = String(l.code || l.name || ''); if (k && have[k] > 0) { l.dup = true; l.dupQty = have[k] + '개'; } });
+    }
+  } catch (e) { info.push('장부 겹침 확인을 못 했어요: ' + e); }
   r.lines.forEach(l => {
     const nm = l.name || l.code || '(이름 없음)';
+    if (l.dup) { info.push(nm + (l.code && l.code !== nm ? ' (' + l.code + ')' : '') + ': 이미 들어가 있어요(장부 ' + l.dupQty + '). 이 줄은 안 넣어요'); return; } // 29판: 겹친 줄은 빼고 나머지만 넣는다
     if (kind === 'onl' && DISCONT_.some(w => String(l.name || '').indexOf(w) >= 0)) { // 27판: 곧 단종(지훈님 12/23 '알대는 5개 정도 팔면 단종') → 코드 없이 조용히
       l.code = ''; l.unclear = false; l.disc = true; delete l.note;
       if (l.qty === null || !isFinite(l.qty)) problems.push(nm + ': 수량을 못 읽었어요');
@@ -1669,35 +1689,17 @@ function readCheck_(r, a, keepSrc) {
     if (l.qty === null || !isFinite(l.qty)) problems.push(nm + ': 수량을 못 읽었어요');
     else if (l.qty <= 0) problems.push(nm + ': 수량이 0이에요');
     if (l.unclear) problems.push(nm + ': 글씨가 애매해요');
-    if (kind === 'in') { if (!mats.has(l.code)) problems.push(nm + ': 자재 탭에서 같은 자재를 못 찾았어요' + (l.code ? '(' + l.code + ')' : '')); else l.mat = mats.get(l.code)[1];
-      if (l.price && l.amount && l.qty && Math.abs(l.price * l.qty - l.amount) > 1) problems.push(nm + ': 수량×단가(' + l.qty + '×' + l.price + ')가 금액 ' + l.amount + '과 달라요'); }
+    if (kind === 'in') { if (mats.has(l.code)) { l.mat = mats.get(l.code)[1]; l.noCode = false; } else if (l.noCode && String(l.name || '').trim()) { l.code = ''; l.mat = String(l.name).trim(); info.push(nm + ': 자재 목록에 없는 자재라 적은 이름으로 넣어요(자재 재고 계산에는 안 들어가요)'); } else problems.push(nm + ': 자재 탭에서 같은 자재를 못 찾았어요' + (l.code ? '(' + l.code + ')' : '') + '. 코드를 고르거나 \'목록에 없음\'을 골라 이름을 적어 주세요');
+      if (l.price && l.amount && l.qty && Math.abs(l.price * l.qty - l.amount) > 1) (keepSrc ? info : problems).push(nm + ': 수량×단가(' + l.qty + '×' + l.price + ')가 금액 ' + l.amount + '과 달라요'); }
     if (kind === 'prod') { if (!items.has(l.code)) problems.push(nm + ': 품목 탭에 없는 코드예요' + (l.code ? '(' + l.code + ')' : '')); else l.item = items.get(l.code)[1]; }
     if (kind === 'onl') { if (l.code && !items.has(l.code)) l.code = ''; if (!l.code) { const k = onlAlias_()[String(r.seller || '') + '|' + String(l.name || '').trim()]; if (k && items.has(k)) { l.code = k; info.push(nm + ': 전에 고른 코드 ' + k + '로 넣어요'); } } if (!l.code) info.push(nm + ': 코드를 못 찾아 적힌 이름으로 들어가요'); }
     if (l.note) info.push(nm + ': ' + l.note);
   });
   if (kind === 'in' && !ck.supCode) info.push('매입처(' + (ck.supplier || '안 보임') + ')를 거래처 탭에서 못 찾아 비워 둬요');
-  // 장부에 이미 같은 날 같은 코드가 있으면(저녁 확인이나 앱 입력으로) 두 번 넣지 않게 멈춘다
-  ck.dup = [];
-  try {
-    if (kind === 'in' || kind === 'prod') {
-      const sh = ledger_().getSheetByName(kind === 'in' ? '입고' : '생산'); const v = sh.getDataRange().getValues().slice(1);
-      const ci = kind === 'in' ? 2 : 1, qi = kind === 'in' ? 3 : 2, have = {};
-      v.forEach(x => { if (day_(x[0]) !== r.date) return; if (String(x[kind === 'in' ? 8 : 3]).indexOf('사진 읽기 ' + r.id) >= 0) return; const c = String(x[ci]); have[c] = (have[c] || 0) + (Number(String(x[qi]).replace(/,/g, '')) || 0); });
-      r.lines.forEach(l => { if (l.code && have[l.code] > 0) ck.dup.push(l.code + ' ' + have[l.code] + (kind === 'in' ? '' : '개')); });
-    } else if (kind === 'onl') {
-      const t = tableRead_(ruleOf_('온라인 출고'), { who: '지훈', role: 'admin' }).rows; const have = {};
-      t.forEach(x => { if (String(x[0]).slice(0, 10) !== r.date || String(x[1]) !== r.seller) return; const k = String(x[2] || x[3]); have[k] = (have[k] || 0) + (Number(x[4]) || 0); });
-      const prev = Object.keys(have).filter(k => have[k] > 0);
-      ck.replace = prev.map(k => k + ' ' + have[k] + '개');
-      if (prev.length) {
-        const head = '장부에 ' + r.date + ' ' + r.seller + ' 출고가 이미 있어요(' + ck.replace.join(', ') + ').';
-        if (ck.mode === 'replace') info.unshift(head + ' 앞 기록을 취소하고 이 내용으로 바꿔 넣어요. 두 번 빠지지 않아요');
-        else if (ck.mode === 'add') info.unshift(head + ' 같은 날 따로 나간 것으로 더해서 넣어요');
-        else problems.push(head + ' 같은 사진이면 \'바꿔 넣기\', 그날 따로 더 나간 거면 \'따로 더하기\'를 눌러 주세요');
-      }
-    }
-  } catch (e) { info.push('장부 겹침 확인을 못 했어요: ' + e); }
-  if (ck.dup.length) problems.push('장부에 같은 날(' + r.date + ') 같은 코드가 이미 있어요: ' + ck.dup.join(', ') + '. 같은 서류면 넣지 마세요');
+  if (ck.dup.length) problems.push('같은 날(' + r.date + ') 이미 넣은 생산이 있어요: ' + ck.dup.join(', ') + '. 같은 일보면 \'넣지 않기\', 따로 더 만든 거면 \'이미 있어도 더 넣기\'를 눌러 주세요');
+  if ((kind === 'in' || kind === 'onl') && r.lines.length && r.lines.every(l => l.dup)) {
+    ck.ok = true; return Object.assign(r, { check: ck, status: '이미 있음', memo: '이 서류 줄이 모두 ' + r.date + ' 장부에 이미 들어가 있어요. 수량이 틀렸으면 기록 탭에서 그 줄을 고치거나 지워 주세요' });
+  }
   ck.ok = !problems.length;
   return Object.assign(r, { check: ck, status: ck.ok ? '넣는 중' : '확인 필요' });
 }
@@ -1715,23 +1717,25 @@ function readApply_(r, who) {
       const prev = {}; try { tableRead_(ruleOf_('온라인 출고'), { who: '지훈', role: 'admin' }).rows.forEach(x => { if (String(x[0]).slice(0, 10) !== r.date || String(x[1]) !== seller) return; const k = String(x[2]) + '|' + String(x[3]); prev[k] = (prev[k] || 0) + (Number(x[4]) || 0); }); } catch (e) {}
       if (!(r.check && r.check.mode === 'replace')) Object.keys(prev).forEach(k => delete prev[k]); // '바꿔 넣기'를 고른 때만 앞 기록 취소
       const cancel = Object.keys(prev).filter(k => prev[k] !== 0).map(k => { const [c, n] = k.split('|'); return [r.date, seller, c, n, -prev[k], '바꿔 넣음: 앞 기록 취소 · ' + r.name, '', '', '']; });
-      const rows = cancel.concat(r.lines.map(l => [r.date, seller, l.code || '', l.name || l.code, Number(l.qty) || 0, '사진·파일 읽음 · ' + r.name, '', '', '']));
-      tableWrite_({ name: '온라인 출고', id: 'R' + r.id, rows: rows }, { who: by, role: 'staff' });
-      r.lines.forEach((l, i) => done.push('R' + r.id + '#' + i));
+      const live = r.lines.filter(l => !l.dup);
+      const rows = cancel.concat(live.map(l => [r.date, seller, l.code || '', l.name || l.code, Number(l.qty) || 0, '사진·파일 읽음 · ' + r.name, '', '', '']));
+      if (rows.length) tableWrite_({ name: '온라인 출고', id: 'R' + r.id, rows: rows }, { who: by, role: 'staff' });
+      live.forEach((l, i) => done.push('R' + r.id + '#' + i));
     } else {
       const sh = book_().getSheetByName('장부');
       r.lines.forEach((l, i) => {
+        if (l.dup) return; // 29판: 장부에 이미 있는 줄은 안 넣는다
         const id = 'R' + r.id + 'x' + i; if (findRow_(sh, id) > 0) { done.push(id); return; }
         const memo = '사진 읽기 ' + r.id + ' · ' + r.name + (l.note ? ' · ' + l.note : '') + (who && who !== by ? ' · ' + who + ' 확인' : '');
         let e;
         if (r.kind === 'in') { const mt = mats.get(l.code) || []; const sc = r.check.supCode || mt[3] || '';
-          e = { id: id, date: r.date, month: r.date.slice(0, 7), type: 'in', code: l.code, name: '', dest: '', destName: '', qty: Number(l.qty), unit: mt[2] || '개', boxes: '', mat: mt[1] || l.name, supplier: (sups.get(sc) || [])[1] || r.check.supplier || '', receiver: '', memo: memo, by: by, at: new Date().toISOString(), supCode: sc, photo: url }; }
+          e = { id: id, date: r.date, month: r.date.slice(0, 7), type: 'in', code: l.code || '', name: '', dest: '', destName: '', qty: Number(l.qty), unit: mt[2] || '개', boxes: '', mat: mt[1] || l.mat || l.name, supplier: (sups.get(sc) || [])[1] || r.check.supplier || '', receiver: '', memo: memo, by: by, at: new Date().toISOString(), supCode: sc, photo: url }; }
         else { const it = items.get(l.code) || [];
           e = { id: id, date: r.date, month: r.date.slice(0, 7), type: 'prod', code: l.code, name: it[1] || '', dest: it[2] || '', destName: '', qty: Number(l.qty), unit: '개', boxes: '', mat: '', supplier: '', receiver: '', memo: memo, by: by, at: new Date().toISOString(), photo: url };
           try { e.destName = e.dest ? (m.dests.find(d => d[0] === e.dest) || [])[1] || '' : ''; } catch (x) {} }
         mirror_(e, 1); sh.appendRow(rowOf_(e)); done.push(id);
       });
-      inboxMark_(r, done.length, '완료', r.lines.map(l => (l.code || l.name) + ' ' + l.qty).join(', '));
+      inboxMark_(r, done.length, '완료', r.lines.map(l => (l.code || l.name) + ' ' + l.qty + (l.dup ? '(이미 있어 안 넣음)' : '')).join(', '));
     }
     SpreadsheetApp.flush();
     return readSet_(r, { status: '넣음', done: done, check: Object.assign({}, r.check, { appliedAt: new Date().toISOString(), appliedBy: who || '' }) });
@@ -1769,16 +1773,18 @@ function readEdit_(b, me) {
     r.lines = b.lines.slice(0, 200).map((l, i) => { const old = r.lines[i] || {}; const code = newCode_(String(l.code || '').slice(0, 30));
       if (r.kind === 'in' && code && old.name && code !== old.code) { alias[String(old.name).slice(0, 40)] = code; learned = true; }
       if (r.kind === 'onl' && code && old.name && code !== old.code) { onlLearn_(r.seller, old.name, code); } // 23판: 온라인 이름(특·대·소…)에 고른 코드를 거래처별로 기억
-      return Object.assign({}, old, { code: code, name: String(l.name !== undefined ? l.name : old.name || '').slice(0, 80), qty: l.qty === '' || l.qty === null || l.qty === undefined ? null : Number(String(l.qty).replace(/[^\d.-]/g, '')), unclear: false }); })
-      .filter(l => !(l.drop));
+      const o = Object.assign({}, old, { code: code, name: String(l.name !== undefined ? l.name : old.name || '').slice(0, 80), qty: l.qty === '' || l.qty === null || l.qty === undefined ? null : Number(String(l.qty).replace(/[^\d.-]/g, '')), unclear: false });
+      o.noCode = !code && !!l.noCode; if (i >= r.lines.length) { o.added = true; o.note = ''; delete o.price; delete o.amount; } // 29판: 앱에서 직접 더한 줄 · 목록에 없는 자재는 이름으로
+      return l.drop ? null : o; })
+      .filter(l => l);
+    if (!r.lines.length) throw new Error('줄을 다 빼면 넣을 게 없어요. 안 넣을 거면 \'넣지 않기\'를 눌러 주세요');
     if (learned) { const keys = Object.keys(alias); if (keys.length > 80) keys.slice(0, keys.length - 80).forEach(k => delete alias[k]); props_().setProperty('matAlias', JSON.stringify(alias)); }
   }
   if (b.date && /^\d{4}-\d\d-\d\d$/.test(b.date)) r.date = b.date;
   if (b.supCode !== undefined && r.kind === 'in') r.check.supCode = String(b.supCode);
-  if (r.kind === 'onl' && (b.mode === 'replace' || b.mode === 'add')) r.check.mode = b.mode;
   r = readCheck_(r, null, true);
-  const hard = (r.check.problems || []).filter(p => !/이미 있어요|애매해요|금액/.test(p));
-  if (b.force && !hard.length) r.status = '넣는 중';
+  const hard = (r.check.problems || []).filter(p => !/이미 넣은 생산|애매해요|금액/.test(p));
+  if (b.force && r.kind === 'prod' && !hard.length) r.status = '넣는 중'; // 29판: '이미 있어도 더 넣기'는 생산만
   r = readSet_(r, { memo: (r.memo ? r.memo + ' / ' : '') + me.who + '가 확인' });
   if (r.status === '넣는 중') r = readApply_(r, me.who);
   return r;

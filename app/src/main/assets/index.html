@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ismade</title>
-<meta name="ui-version" content="67">
+<meta name="ui-version" content="68">
 <script>try{var H=document.documentElement;if(window.Native&&/Android/i.test(navigator.userAgent)){if(typeof Native.insets==="function"){H.classList.add("natI");window.__insets=function(t,b){H.style.setProperty("--sat",(+t||0)+"px");H.style.setProperty("--sab",(+b||0)+"px")};var p=String(Native.insets()).split(",");window.__insets(p[0],p[1])}else if(typeof Native.insetsOk==="function")H.classList.add("nat0");else H.classList.add("andr")}}catch(e){}</script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
@@ -198,7 +198,7 @@ details.more .in{padding:4px 16px 16px}
 .sitem .sh{display:flex;justify-content:space-between;gap:8px;align-items:center;font-weight:600}
 .sbadge{font-size:12px;padding:2px 8px;border-radius:99px;background:#eef2ff;color:#3730a3;white-space:nowrap}.sbadge.warn{background:#fff7ed;color:#9a3412}.sbadge.ok{background:#ecfdf5;color:#065f46}
 .stbl{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}.stbl td,.stbl th{border-bottom:1px solid #eee;padding:4px 6px;text-align:left}.stbl input{width:70px;min-height:34px;padding:2px 6px;font-size:15px}
-.sprob{color:#b91c1c;font-size:13px;margin:4px 0}.rspin{display:inline-block;width:16px;height:16px;border:2.5px solid #c7d2fe;border-top-color:var(--acc);border-radius:50%;animation:rsp .8s linear infinite;vertical-align:-3px;margin-right:6px}@keyframes rsp{to{transform:rotate(360deg)}}.stbl select{max-width:170px;min-height:34px;font-size:13px}.rdone{color:var(--green);font-weight:700}.sinfo{color:#555;font-size:13px;margin:4px 0}
+.sprob{color:#b91c1c;font-size:13px;margin:4px 0}.rspin{display:inline-block;width:16px;height:16px;border:2.5px solid #c7d2fe;border-top-color:var(--acc);border-radius:50%;animation:rsp .8s linear infinite;vertical-align:-3px;margin-right:6px}@keyframes rsp{to{transform:rotate(360deg)}}.stbl select{max-width:170px;min-height:34px;font-size:13px}.stbl .rx{min-height:34px;padding:2px 8px;font-size:13px;white-space:nowrap}.stbl tr.rdrop td{opacity:.45;text-decoration:line-through}.stbl tr.rdrop td:last-child{opacity:1;text-decoration:none}.stbl tr.rdup td{color:#777}.stbl tr.radd td{background:#f5f8ff}.stbl .rname{width:100%;min-width:90px;margin-top:4px}.radd-b{margin:2px 0 8px}.rdone{color:var(--green);font-weight:700}.sinfo{color:#555;font-size:13px;margin:4px 0}
 .sfile{display:flex;gap:12px;align-items:flex-start;background:var(--sunk);border-radius:12px;padding:10px;margin:8px 0}.sfile img{width:96px;height:128px;object-fit:cover;border-radius:6px;background:#ddd;flex:none;cursor:pointer}.sfile .sf{font-size:13px;line-height:1.5}.sfile .sf b{display:block;font-size:14px}.sfile .ok{color:var(--green);font-weight:700}.sfile .bad{color:var(--red);font-weight:700}.sbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.sbtns button{min-height:42px;padding:0 14px}
 .podoc{width:100%;max-width:980px;background:#fff;color:#111;border-radius:10px;padding:16px;margin:0 auto 24px;font-size:14px;line-height:1.5}
 .podoc p{margin:6px 0;text-align:left;font-size:14px;white-space:pre-wrap}
@@ -1522,7 +1522,18 @@ function renderSends(){const c=$('sendCard');if(!c)return;const mo=money();
 let READS=[],RPEND=false;const RDRAFT={},RKICK={},RARM={},RHIDE=new Set((()=>{try{return JSON.parse(ls.get('field.rhide','[]'))}catch{return[]}})());
 const RKIND={in:'자재 입고',prod:'생산',onl:'온라인 출고',auto:'사진'};
 function readOptions(r,cur){const L=r.kind==='in'?(M.mats||[]).map(m=>[m[0],m[1]]):(M.items||[]).filter(live).map(i=>[i[0],shortName(i[1])]);
-  return (r.kind==='onl'||!cur||!L.some(o=>o[0]===cur)?'<option value="">'+(r.kind==='onl'?'(코드 없이 이름으로)':'코드를 골라 주세요')+'</option>':'')+L.map(o=>`<option value="${esc(o[0])}"${o[0]===cur?' selected':''}>${esc(o[0])} ${esc(o[1])}</option>`).join('')}
+  return (r.kind==='onl'||!cur||!L.some(o=>o[0]===cur)&&cur!=='__name__'?'<option value="">'+(r.kind==='onl'?'(코드 없이 이름으로)':'코드를 골라 주세요')+'</option>':'')+(r.kind==='in'?`<option value="__name__"${cur==='__name__'?' selected':''}>(목록에 없음 · 이름 직접 적기)</option>`:'')+L.map(o=>`<option value="${esc(o[0])}"${o[0]===cur?' selected':''}>${esc(o[0])} ${esc(o[1])}</option>`).join('')}
+/* 화면 68판: 확인 화면에서 줄 빼기·직접 더하기. 장부에 이미 있는 줄은 빼고 나머지만 넣는다 */
+function rAdd(id){const d=(RDRAFT[id]=RDRAFT[id]||{});return d.add=d.add||[]}
+function readRowsHtml(r,edit){const id=esc(r.id);const d=RDRAFT[r.id]||{};
+  const rows=(r.lines||[]).map((l,i)=>{const dr=!!rdv(r.id,i,'drop',false);
+    if(l.dup)return`<tr class="rdup"><td>${esc(l.name||'')}</td><td>${esc(l.code||'')}<br><small>이미 들어가 있어요</small></td><td>${fmt(l.qty)}</td>${edit?'<td></td>':''}</tr>`;
+    if(!edit)return`<tr><td>${esc(l.name||'')}</td><td>${esc(l.code||'')}${l.mat||l.item?'<br><small>'+esc(l.mat||shortName(l.item||''))+'</small>':''}</td><td>${fmt(l.qty)}</td></tr>`;
+    const cv=rdv(r.id,i,'code',l.noCode?'__name__':l.code);
+    return`<tr class="${dr?'rdrop':''}"><td>${esc(l.name||'')}${cv==='__name__'?`<br><input class="rname" data-rn="${id}|${i}" placeholder="자재 이름" value="${esc(rdv(r.id,i,'name',l.name||''))}">`:''}</td><td><select data-rc="${id}|${i}"${dr?' disabled':''}>${readOptions(r,cv)}</select></td><td><input inputmode="numeric" data-rq="${id}|${i}" value="${esc(rdv(r.id,i,'qty',l.qty===null||l.qty===undefined?'':l.qty))}"${dr?' disabled':''}></td><td><button class="ghost rx" data-rdrop="${id}|${i}">${dr?'되살리기':'빼기'}</button></td></tr>`});
+  if(edit)(d.add||[]).forEach((a,k)=>{const key='a'+k;
+    rows.push(`<tr class="radd"><td>${a.code==='__name__'||r.kind!=='in'&&!a.code?`<input class="rname" data-rn="${id}|${key}" placeholder="${r.kind==='in'?'자재 이름':'이름'}" value="${esc(a.name||'')}">`:'직접 넣음'}</td><td><select data-rc="${id}|${key}">${readOptions(r,a.code||'')}</select></td><td><input inputmode="numeric" data-rq="${id}|${key}" value="${esc(a.qty||'')}"></td><td><button class="ghost rx" data-rdrop="${id}|${key}">빼기</button></td></tr>`)});
+  return`<table class="stbl"><tr><th>${r.kind==='in'?'전표 품명':r.kind==='onl'?'상품':'제품·칸'}</th><th>코드</th><th>수량</th>${edit?'<th></th>':''}</tr>`+rows.join('')+`</table>`+(edit?`<button class="ghost radd-b" data-radd="${id}">+ ${r.kind==='in'?'빠진 자재 직접 넣기':'줄 더하기'}</button>`:'')}
 function rdv(id,i,k,d){const x=(RDRAFT[id]||{})[i];return x&&x[k]!==undefined?x[k]:d}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-rdset]');if(!b)return;const [id,d]=b.dataset.rdset.split('|');(RDRAFT[id]=RDRAFT[id]||{}).date=d;renderReads()});
 function renderReads(){const c=$('readCard');if(!c)return;const now=Date.now();const lst=$('readList'),ae=document.activeElement;
@@ -1541,12 +1552,11 @@ function renderReads(){const c=$('readCard');if(!c)return;const now=Date.now();c
     const edit=st==='확인 필요';
     if(edit){const dv=(RDRAFT[r.id]||{}).date||r.date||'';const today=new Date(Date.now()+9*3600e3).toISOString().slice(0,10),yest=new Date(Date.now()-15*3600e3).toISOString().slice(0,10);
       h+=`<div class="rdate${ck.noDate&&!(RDRAFT[r.id]||{}).date?' need':''}"><label>날짜 <input type="date" data-rd="${id}" value="${esc(dv)}" max="${today}"></label><button class="ghost" data-rdset="${id}|${yest}">어제</button><button class="ghost" data-rdset="${id}|${today}">오늘</button>${ck.noDate?'<small>사진에 날짜가 안 보여요. 그날 날짜를 골라 주세요</small>':''}</div>`}
-    if((r.lines||[]).length){h+=`<table class="stbl"><tr><th>${r.kind==='in'?'전표 품명':r.kind==='onl'?'상품':'제품·칸'}</th><th>코드</th><th>수량</th></tr>`+r.lines.map((l,i)=>`<tr><td>${esc(l.name||'')}</td><td>${edit?`<select data-rc="${id}|${i}">${readOptions(r,rdv(r.id,i,'code',l.code))}</select>`:esc(l.code||'')+(l.mat||l.item?'<br><small>'+esc(l.mat||shortName(l.item||''))+'</small>':'')}</td><td>${edit?`<input inputmode="numeric" data-rq="${id}|${i}" value="${esc(rdv(r.id,i,'qty',l.qty===null||l.qty===undefined?'':l.qty))}">`:fmt(l.qty)}</td></tr>`).join('')+`</table>`}
+    if((r.lines||[]).length||edit)h+=readRowsHtml(r,edit);
     if(st!=='넣음')(ck.problems||[]).forEach(t=>h+=`<p class="sprob">${esc(t)}</p>`);(ck.info||[]).slice(0,6).forEach(t=>h+=`<p class="sinfo">${esc(t)}</p>`);
     h+=`<div class="sbtns"><button class="ghost" data-rphoto="${id}">사진 보기</button>`;
-    if(edit&&r.kind==='onl'&&(ck.replace||[]).length&&!ck.mode){h+=`<button class="primary" data-rmode="${id}|replace">바꿔 넣기 (앞 기록 취소)</button><button class="ghost" data-rmode="${id}|add">따로 더하기</button>`}
-    else if(edit){h+=`<button class="primary" data-redit="${id}">고친 대로 넣기</button>`;
-      if((ck.dup||[]).length||(ck.problems||[]).some(p=>/애매|금액/.test(p)))h+=`<button class="ghost" data-rforce="${id}">${RARM[r.id]==='force'?'한 번 더 누르면 이대로 넣어요':'겹쳐도 그대로 넣기'}</button>`}
+    if(edit){h+=`<button class="primary" data-redit="${id}">고친 대로 넣기</button>`;
+      if(r.kind==='prod'&&(ck.dup||[]).length)h+=`<button class="ghost" data-rforce="${id}">${RARM[r.id]==='force'?'한 번 더 누르면 더 넣어요':'이미 있어도 더 넣기'}</button>`}
     if(st==='못 읽음')h+=`<button class="ghost" data-rread="${id}">다시 읽기</button>`;
     if(edit||st==='못 읽음')h+=`<button class="ghost" data-rskip="${id}">${RARM[r.id]==='skip'?'한 번 더 누르면 안 넣어요':'넣지 않기'}</button>`;
     if(st==='넣음'||st==='이미 있음')h+=`<button class="ghost" data-rok="${id}|${esc(st)}">확인했어요</button>`;
@@ -1575,11 +1585,21 @@ async function pdel(id){const st=PDEL[id]||{};if(st.s==='load'||st.s==='go')retu
   try{const j=await api.call('POST',{action:'photoDel',id,go:true});delete PDEL[id];readApplyJ(j);sendApply(j);if(j&&j.reads){READS=j.reads}pdelRender();
     const d=j&&j.del||{};toast('사진을 지웠어요'+(d.count?` · 장부 ${d.count}줄 취소`:'')+(d.trashed?' · 드라이브는 휴지통으로':'')+(d.note?' · '+d.note:''))}
   catch(e){delete PDEL[id];pdelRender();toast(String(e&&e.message||e).replace(/^Error: /,''))}}
-function readLinesFrom(id){const r=READS.find(x=>x.id===id);if(!r)return null;const lines=r.lines.map(l=>({code:l.code,name:l.name,qty:l.qty}));
-  $$('[data-rc]').forEach(x=>{const [rid,i]=x.dataset.rc.split('|');if(rid===id)lines[+i].code=x.value});
-  $$('[data-rq]').forEach(x=>{const [rid,i]=x.dataset.rq.split('|');if(rid===id){const v=x.value.trim();lines[+i].qty=v===''?null:Number(v.replace(/[^\d]/g,''))}});return lines}
-document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset)return;if(t.dataset.rd){const d=(RDRAFT[t.dataset.rd]=RDRAFT[t.dataset.rd]||{});d.date=t.value;return}const k=t.dataset.rc?'rc':t.dataset.rq?'rq':'';if(!k)return;const [a,i]=t.dataset[k].split('|');const d=(RDRAFT[a]=RDRAFT[a]||{});d[i]=Object.assign(d[i]||{},k==='rc'?{code:t.value}:{qty:t.value})});
-document.addEventListener('input',e=>{const t=e.target;if(!t||!t.dataset||!t.dataset.rq)return;const [a,i]=t.dataset.rq.split('|');const d=(RDRAFT[a]=RDRAFT[a]||{});d[i]=Object.assign(d[i]||{},{qty:t.value})});
+function readLinesFrom(id){const r=READS.find(x=>x.id===id);if(!r)return null;const d=RDRAFT[id]||{};
+  const q=v=>{v=String(v===null||v===undefined?'':v).trim();return v===''?null:Number(v.replace(/[^\d]/g,''))};
+  const lines=r.lines.map((l,i)=>({code:l.noCode?'__name__':l.code,name:l.name,qty:l.qty,drop:!!(d[i]&&d[i].drop)}));
+  const adds=(d.add||[]).map(a=>({code:a.code||'',name:a.name||'',qty:q(a.qty)}));
+  $$('[data-rc]').forEach(x=>{const [rid,i]=x.dataset.rc.split('|');if(rid!==id)return;if(i[0]==='a')adds[+i.slice(1)].code=x.value;else lines[+i].code=x.value});
+  $$('[data-rq]').forEach(x=>{const [rid,i]=x.dataset.rq.split('|');if(rid!==id)return;if(i[0]==='a')adds[+i.slice(1)].qty=q(x.value);else lines[+i].qty=q(x.value)});
+  $$('[data-rn]').forEach(x=>{const [rid,i]=x.dataset.rn.split('|');if(rid!==id)return;if(i[0]==='a')adds[+i.slice(1)].name=x.value.trim();else lines[+i].name=x.value.trim()});
+  return lines.concat(adds).map(l=>l.code==='__name__'?Object.assign(l,{code:'',noCode:true}):l)}
+function rdSet(a,i,o){const d=(RDRAFT[a]=RDRAFT[a]||{});if(i[0]==='a'){const x=rAdd(a)[+i.slice(1)];if(x)Object.assign(x,o)}else d[i]=Object.assign(d[i]||{},o)}
+document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset)return;if(t.dataset.rd){const d=(RDRAFT[t.dataset.rd]=RDRAFT[t.dataset.rd]||{});d.date=t.value;return}const k=t.dataset.rc?'rc':t.dataset.rq?'rq':t.dataset.rn?'rn':'';if(!k)return;const [a,i]=t.dataset[k].split('|');
+  rdSet(a,i,k==='rc'?{code:t.value}:k==='rq'?{qty:t.value}:{name:t.value});if(k==='rc'){try{t.blur()}catch{}RPEND=false;setTimeout(renderReads,0)}});
+document.addEventListener('input',e=>{const t=e.target;if(!t||!t.dataset)return;const k=t.dataset.rq?'rq':t.dataset.rn?'rn':'';if(!k)return;const [a,i]=t.dataset[k].split('|');rdSet(a,i,k==='rq'?{qty:t.value}:{name:t.value})});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-rdrop],[data-radd]');if(!b)return;e.stopPropagation();
+  if(b.dataset.radd){const id=b.dataset.radd;const r=(READS||[]).find(x=>x.id===id)||{};rAdd(id).push({code:r.kind==='in'?'':'',name:'',qty:''});renderReads();return}
+  const [a,i]=b.dataset.rdrop.split('|');if(i[0]==='a'){rAdd(a).splice(+i.slice(1),1)}else{const d=(RDRAFT[a]=RDRAFT[a]||{});d[i]=Object.assign(d[i]||{},{drop:!(d[i]&&d[i].drop)})}renderReads()},true);
 document.addEventListener('focusout',()=>setTimeout(()=>{if(!RPEND)return;const l=$('readList'),ae=document.activeElement;if(l&&ae&&l.contains(ae)&&(ae.tagName==='SELECT'||ae.tagName==='INPUT'))return;renderReads()},0));
 function readApplyJ(j){if(!j)return;if(j.entries)apply(j);else if(j.reads){READS=j.reads;renderReads()}}
 function readDoneToast(r){if(!r)return;const k=RKIND[r.kind]||'사진';const n=(r.lines||[]).length;
@@ -1594,7 +1614,11 @@ async function readKick(id){if(RKICK[id])return;RKICK[id]=1;renderReads();const 
 async function readAct(kind,id,mode){const map={edit:'readEdit',force:'readEdit',skip:'readSkip',read:'readRun'};
   if((kind==='force'||kind==='skip')&&RARM[id]!==kind){RARM[id]=kind;renderReads();setTimeout(()=>{if(RARM[id]===kind){delete RARM[id];renderReads()}},6000);return}
   delete RARM[id];const body={action:map[kind],id};if(kind==='edit'||kind==='force'){body.lines=readLinesFrom(id);if(kind==='force')body.force=true;const rr=(READS||[]).find(x=>x.id===id)||{};const dd=(RDRAFT[id]||{}).date;if(dd)body.date=dd;if(mode)body.mode=mode;
-    if(rr.kind!=='onl'&&body.lines&&body.lines.some(l=>!l.code)){toast('코드를 골라 주세요. 비어 있는 줄이 있어요');renderReads();return}}if(kind==='read'){body.again=true;RKICK[id]=1;renderReads()}
+    const keep=(body.lines||[]).filter((l,i)=>!l.drop&&!((rr.lines||[])[i]||{}).dup);
+    if(!keep.length){toast('넣을 줄이 없어요. 안 넣을 거면 \'넣지 않기\'를 눌러 주세요');renderReads();return}
+    if(rr.kind==='in'&&keep.some(l=>!l.code&&!(l.noCode&&l.name))){toast('자재를 골라 주세요. 목록에 없으면 \'목록에 없음\'을 고르고 이름을 적어 주세요');renderReads();return}
+    if(rr.kind==='prod'&&keep.some(l=>!l.code)){toast('코드를 골라 주세요. 비어 있는 줄이 있어요');renderReads();return}
+    if(keep.some(l=>!(l.qty>0))){toast('수량을 적어 주세요. 비어 있거나 0인 줄이 있어요');renderReads();return}}if(kind==='read'){body.again=true;RKICK[id]=1;renderReads()}
   try{const j=await api.call('POST',body);readApplyJ(j);RKICK[id]=2;const r=j&&j.read;if(kind==='skip')toast('넣지 않기로 했어요');else readDoneToast(r);alertKick()}
   catch(e){RKICK[id]=2;toast(String(e&&e.message||e).replace(/^Error: /,''))}renderReads()}
 async function pvShowRead(id){const rid=id.slice(2),body=$('pvBody');$('pvPrev').hidden=$('pvNext').hidden=true;$('pvT').innerHTML='올린 사진<small>불러오는 중…</small>';body.innerHTML='<p><span class="rspin"></span>사진 불러오는 중…</p>';

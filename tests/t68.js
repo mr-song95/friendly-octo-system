@@ -1,0 +1,24 @@
+// 서버 27: 온라인 출고 — 같은 날·같은 판매처·같은 코드만 빼고 나머지 넣기, 바꿔 넣기 없음
+const fs=require('fs');const vm=require('vm');const mock=require('./gasmock3.js')();
+mock.led['입력함처리']=[['처리일','파일 ID','파일 이름','종류','넣은 줄 수','결과','메모']];mock.led['설정'][1][1]=new Date('2026-12-21T00:00:00Z');
+mock.g.GmailApp={search:()=>[],getMessageById:()=>null,getAliases:()=>[]};
+mock.g.CacheService={getScriptCache:()=>({get:k=>mock.cache[k]??null,put:(k,v)=>mock.cache[k]=v,remove:k=>delete mock.cache[k],removeAll:a=>a.forEach(k=>delete mock.cache[k])})};
+const names={};mock.g.DriveApp.getFileById=id=>({getName:()=>names[id]||'?',getMimeType:()=>'image/jpeg',getBlob:()=>({getBytes:()=>[1,2],getContentType:()=>'image/jpeg'})});
+let aiReply;mock.g.UrlFetchApp={fetch:()=>({getResponseCode:()=>200,getContentText:()=>JSON.stringify({stop_reason:'end_turn',content:[{type:'text',text:JSON.stringify(aiReply)}]})})};
+const ctx=vm.createContext({...mock.g,JSON,String,Number,Date,Object,Math,Map,Set,Array,isFinite,console});
+vm.runInContext(fs.readFileSync('/home/user/ismade-field-app/apps-script/Code.gs','utf8'),ctx);
+const P=o=>JSON.parse(ctx.handlePost_(JSON.stringify(o)).t);P({action:'setpin',who:'지훈',newPin:'1234'});P({action:'setAiKey',pin:'1234',key:'sk-ant-api03-aaaaaaaaaaaaaaaaaaaaaaaa'});
+const ok=(n,c,e)=>console.log(c?'통과':'실패 ✗',n,e===undefined?'':e);
+mock.led['품목'].push(['E-S','나비 소 · 낱개','E','S','나비',5,10,50,'','나비 소','사용'],['E-L','나비 대 · 낱개','E','L','나비',5,10,50,'','나비 대','사용']);
+mock.app['규칙']=[['이름','책','탭','읽기','쓰기','방식','열','입력자 열','시각 열','id 열','키 열','수식 복사 열','자동','메모'],['온라인 출고','app','온라인출고','all','all','append','A:I','G','H','I','','','알림','']];
+mock.app['온라인출고']=[['날짜','판매처','품목코드','품목(적은 그대로)','수량','메모','입력자','시각','id'],['2026-12-22','홈앤써(신영)','E-S','E-S',5,'먼저','지훈','','x1']];
+delete mock.cache['master3'];
+const mk=(f,date,lines)=>{names[f]=f;aiReply={date,unclear:'',lines};const q=ctx.readQueue_({kind:'onl',fileId:f,name:f,by:'지훈',seller:'홈앤써(신영)',date,from:'앱'});ctx.readRun_(q.id,false);return q.id};
+const A=mk('O1','2026-12-22',[{name:'E-S',code:'E-S',qty:5,unclear:false},{name:'E-L',code:'E-L',qty:3,unclear:false}]);
+const r=ctx.readFind_(A);const rows=mock.app['온라인출고'].slice(1);
+ok('같은 날 같은 코드만 빼고 E-L은 바로 들어감',r.status==='넣음'&&rows.filter(x=>x[2]==='E-S').length===1&&rows.some(x=>x[2]==='E-L'&&x[4]===3),r.status+JSON.stringify(rows));
+ok('바꿔 넣기 문구 없음',!(r.check.problems||[]).some(t=>/바꿔 넣기/.test(t)));
+const B=mk('O2','2026-12-21',[{name:'E-S',code:'E-S',qty:5,unclear:false}]);
+ok('다른 날이면 그대로 넣음',ctx.readFind_(B).status==='넣음');
+const C=mk('O3','2026-12-22',[{name:'E-S',code:'E-S',qty:5,unclear:false}]);
+ok('모두 겹치면 이미 있음',ctx.readFind_(C).status==='이미 있음');
