@@ -10,12 +10,15 @@ const dom=new JSDOM(html,{runScripts:'dangerously',pretendToBeVisual:true,url:'h
   Object.defineProperty(x,'localStorage',{value:{getItem:k=>store[k]??null,setItem:(k,v)=>store[k]=String(v),removeItem:k=>delete store[k]}})}});
 dom.window.addEventListener('error',e=>console.log('ERR',e.message));await new Promise(r=>setTimeout(r,150));return {d:dom.window.document,store}}
 const ok=(n,c,x)=>console.log(c?'통과':'실패 ✗',n,x===undefined?'':x);
-(async()=>{let {d,store}=await open('2222');let $=i=>d.getElementById(i);await new Promise(r=>setTimeout(r,300));
+(async()=>{mock.led['주문'].push(['SY-1228-1',new Date('2026-12-28T00:00:00Z'),'SY','',10,10,'2027-01-05','접수','차주 / 발주서 코드 GC-C-2 (퍼팩트 2단 특대형(C) 그레이) 확인 필요']);
+ let {d,store}=await open('2222');let $=i=>d.getElementById(i);await new Promise(r=>setTimeout(r,300));
  ok('아무것도 안 고르면 저장 띠 숨김',d.body.classList.contains('nosel'));
  d.querySelector('#types button[data-t=prod]').click();
  ok('생산 고르면 기억',store['field.type']==='prod');
  const head=$('orderHead').textContent,list=[...d.querySelectorAll('#orderList [data-make]')].map(b=>b.textContent);
  ok('만들어야 할 것 목록',!$('orderCard').hidden&&/만들 것/.test(head)&&list.length>=1,head+' | '+list.join(' / '));
+ const gb=d.querySelector('#orderList [data-gap]');ok('코드 없는 주문도 목록 끝에',gb&&/GC-C-2/.test(gb.textContent)&&/특대형/.test(gb.textContent)&&/10개/.test(gb.textContent),gb&&gb.textContent);
+ gb.click();ok('눌러도 안내만',$('code').textContent==='-'&&/코드를 먼저/.test($('toastMsg').textContent),$('toastMsg').textContent);
  const b=d.querySelector('#orderList [data-make]');const [c,n]=b.dataset.make.split('|');b.click();
  ok('한 번 누르면 품목·수량 채움',$('code').textContent===c&&$('qty').value===n&&!$('save').disabled,c+' '+$('qty').value+' '+$('save').textContent);
  ok('고르면 저장 띠 보임',!d.body.classList.contains('nosel'));
