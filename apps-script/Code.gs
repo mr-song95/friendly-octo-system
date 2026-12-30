@@ -101,11 +101,11 @@ function cachePutBig_(c, k, t, sec) {
   if (c.putAll) c.putAll(o, sec); else Object.keys(o).forEach(x => c.put(x, o[x], sec));
   c.put(k, '#' + n, sec);
 }
-function memo_(name, fn) {
+function memo_(name, fn, sec) {
   const c = CacheService.getScriptCache(), k = 'memo:' + name + ':' + gen_();
   try { const hit = cacheGetBig_(c, k); if (hit) return JSON.parse(hit); } catch (e) {}
   const v = fn();
-  try { cachePutBig_(c, k, JSON.stringify(v), MEMO_SEC); } catch (e) {}
+  try { cachePutBig_(c, k, JSON.stringify(v), sec || MEMO_SEC); } catch (e) {}
   return v;
 }
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
@@ -204,8 +204,8 @@ function readAll_(me) {
       o.master = money_(me) ? m : { items: m.items, dests: m.dests, mats: m.mats, sups: m.sups, prices: [] };
     } catch (e) { o.masterError = String(e); }
     if (me.role === 'admin') { o.people = people_(); o.roles = roles_(); o.polls = {}; o.diags = {}; o.people.forEach(x => { try { const v = props_().getProperty('alertPoll:' + x.who); if (v) o.polls[x.who] = JSON.parse(v); const d = props_().getProperty('diag:' + x.who); if (d) o.diags[x.who] = JSON.parse(d); } catch (e) {} }); }
-    if (money_(me)) { try { o.ar = memo_('ar', ar_); } catch (e) { o.arError = String(e); } try { o.sends = sendList_(); } catch (e) { o.sendsError = String(e); } }
-    if (me.role === 'admin') { o.aiKey = !!aiKey_(); try { o.aliasOk = aliasOk_(); } catch (e) {} o.changes = changeList_(); }
+    if (money_(me)) { try { o.ar = memo_('ar', ar_); } catch (e) { o.arError = String(e); } try { o.sends = memo_('sends', sendList_, 120); } catch (e) { o.sendsError = String(e); } }
+    if (me.role === 'admin') { o.aiKey = !!aiKey_(); try { o.aliasOk = aliasOk_(); } catch (e) {} o.changes = memo_('changes', changeList_); }
     try { o.stock = memo_('stock', stock_); } catch (e) { o.stockError = String(e); }
     try { o.orders = memo_('orders', orders_); } catch (e) { o.ordersError = String(e); }
     try { o.ordGaps = memo_('ordGaps', ordGaps_); } catch (e) {} // 29판
@@ -884,7 +884,7 @@ function alerts_(kinds, me) {
   if (money_(me) && k.indexOf('send') < 0) k.push('send'); // 12판: 보낼 출고명세표는 돈 보는 두 분께 항상
   if (me && k.indexOf('read') < 0) k.push('read'); // 15판: 사진 바로 읽기 결과(넣음·확인 필요)는 볼 수 있는 사람에게 항상
   if (me && me.role === 'admin' && k.indexOf('staff') < 0) k.push('staff'); // 25판: 직원이 올리거나 고치면 지훈님께 (돈 내용 없이)
-  add('mail', mailAlerts_); add('due', dueAlerts_); add('stock', stockAlerts_); add('rules', () => ruleAlerts_(me)); add('send', sendAlerts_); add('read', () => readAlerts_(me)); add('staff', () => staffAlerts_(me, k.indexOf('rules') >= 0));
+  add('mail', mailAlerts_); add('due', dueAlerts_); add('stock', stockAlerts_); add('rules', () => memo_('ruleAlerts:' + me.who + ':' + me.role, () => ruleAlerts_(me), 120)); add('send', sendAlerts_); add('read', () => readAlerts_(me)); add('staff', () => staffAlerts_(me, k.indexOf('rules') >= 0));
   try { const t = me && JSON.parse(props_().getProperty('alertTest:' + me.who) || 'null'); if (t && Date.now() - Date.parse(t.at) < 10 * 60000) out.push(t); } catch (e) {}
   return { ok: true, alerts: out };
 }
@@ -1508,7 +1508,7 @@ function sendList_() {
 }
 function sendAlerts_() {
   const out = [];
-  sendList_().forEach(s => {
+  memo_('sends', sendList_, 120).forEach(s => {
     if (!/보내기 대기|확인 필요|못 읽음/.test(s.status)) return;
     const md = String(s.date).slice(5).replace('-', '/');
     const title = s.status === '보내기 대기' ? '신영 출고명세표 ' + md + ' · ' + s.lines.length + '줄 · ' + (s.kind.indexOf('온라인') >= 0 ? '온라인 선생산분' : '발주서와 일치') + ' · 보내기 대기'

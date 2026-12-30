@@ -1528,10 +1528,11 @@ let slimT=0;function slimApply(op){const L=Array.isArray(server.entries)?server.
   saveServer();loaded=true;online=true;clearTimeout(slimT);slimT=setTimeout(()=>{try{refresh()}catch{}},300)}
 function enqueue(op){if(/^(add|update|delete)$/.test(op.action))op.slim=1;pending.push(op);savePending();view();return flush()}
 let loading=false;
-async function refresh(){if(pending.length)await flush();if(loading||pending.length)return;loading=true;const s0=srvSeq;
-  try{const j=await api.call('GET');online=true;hideLock();if(srvSeq===s0&&!pending.length)apply(j)}
-  catch(e){if(lockFor(e)){online=true;loading=false;return}online=false;netErr(e)}
-  loading=false}
+let loadP=null;
+async function refresh(){if(pending.length)await flush();if(pending.length)return;if(loading)return loadP;loading=true;const s0=srvSeq; // 73판: 이미 받는 중이면 그걸 기다림(새로고침 버튼이 0.0초로 끝나던 것)
+  loadP=(async()=>{try{const j=await api.call('GET');online=true;hideLock();if(srvSeq===s0&&!pending.length)apply(j)}
+  catch(e){if(lockFor(e)){online=true;return}online=false;netErr(e)}
+  finally{loading=false}})();return loadP}
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 function record(){const it=isItem();const i=item(S.code),m=mat(S.mcode);
   return{date:S.date,month:S.date.slice(0,7),type:S.type,code:it?S.code:S.mcode,name:it?(i?i[1]:''):'',dest:it?(i?i[2]:S.dest):'',destName:it?destName(i?i[2]:S.dest):'',
