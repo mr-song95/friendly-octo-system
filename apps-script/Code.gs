@@ -1167,7 +1167,7 @@ const SEND_HEAD = ['id', '사진 id', '파일 ID', '올린 때', '상태', '명�
 const SEND_TO = 'ddco@ddco.kr';
 const SEND_FROM = 'inthehome95@gmail.com';
 const AI_MODEL = 'claude-opus-5-6';
-const OLD_CODE = { 'BE-H': 'E-H', 'BC-H-25': 'C-H-25', 'GC-F-2': 'GC-FW-2', 'GC-C-2': 'GC-CW-2', 'GE-F': 'GE-FW', 'GE-C': 'GE-CW', 'BC-F-4': 'BC-FW-4', 'BC-C-5': 'GC-CW-5', 'BC-F-5': 'GC-FW-5', 'C-L-EM': 'E-L-24', 'C-L-24': 'E-L-24', 'C-XL-EM': 'E-XL-24', 'C-XL-24': 'E-XL-24' };
+const OLD_CODE = { 'BE-H': 'E-H', 'BC-H-25': 'C-H-25', 'GC-FW-2': 'GC-F-2', 'GC-C-2': 'GC-CW-2', 'GE-F': 'GE-FW', 'GE-C': 'GE-CW', 'BC-F-4': 'BC-FW-4', 'BC-C-5': 'GC-CW-5', 'BC-F-5': 'GC-FW-5', 'C-L-EM': 'E-L-24', 'C-L-24': 'E-L-24', 'C-XL-EM': 'E-XL-24', 'C-XL-24': 'E-XL-24' };
 const newCode_ = c => { const k = String(c || '').trim().toUpperCase().replace(/\s+/g, ''); return OLD_CODE[k] || k; };
 
 function sendSheet_() {
@@ -1629,9 +1629,9 @@ function aiReadOnl_(parts, seller) {
     lines: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['name', 'code', 'qty', 'unclear'], properties: {
       name: { type: 'string', description: '적힌 상품·옵션 이름 그대로' }, code: { type: 'string', description: '품목 목록에서 고른 코드. 확실하지 않으면 빈 문자열' },
       qty: { type: ['integer', 'null'] }, unclear: { type: 'boolean' } } } } } };
-  const items = m.items.filter(x => x[5] !== '안 씀' && !/-\d+$/.test(x[0]) || /-22$/.test(x[0])).map(x => x[0] + ' | ' + x[1]).join('\n');
+  const items = m.items.filter(x => x[5] !== '안 씀' && (!/-\d+$/.test(x[0]) || /-(22|26|27|28)$/.test(x[0]))).map(x => x[0] + ' | ' + x[1]).join('\n');
   const prompt = (seller || '온라인') + ' 판매처의 온라인 출고 현황입니다(주문·출고 목록). 같은 상품은 줄을 합쳐 상품별 출고 수량을 읽으세요. 취소·반품 줄은 빼고, 합계 줄은 넣지 않습니다.' + SAFE +
-    ' 코드는 아래 품목 목록에서만 고릅니다(탄탄 도매링크면 -22 코드). 확실하지 않으면 code를 비웁니다.\n\n품목 목록(코드 | 이름):\n' + items;
+    ' 코드는 아래 품목 목록에서만 고릅니다. 사진에 코드가 적혀 있으면 끝 번호까지 그대로 따릅니다(-22 탄탄 일반, -26 탄탄 방송용, -27 리빙홈데코, -28 다이소유통). 끝 번호 없이 이름만 있으면 탄탄 도매링크는 -22 코드. 확실하지 않으면 code를 비웁니다.\n\n품목 목록(코드 | 이름):\n' + items;
   return aiCallParts_(parts.concat([{ type: 'text', text: prompt }]), schema, 'medium', 16000);
 }
 
