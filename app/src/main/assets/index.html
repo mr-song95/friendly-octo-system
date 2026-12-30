@@ -464,8 +464,9 @@ details.adv summary{cursor:pointer;min-height:48px;display:flex;align-items:cent
 --lift:0 14px 30px -12px light-dark(rgba(15,28,46,.35),rgba(0,0,0,.8))}}
 body{font-size:17px;background:var(--bg)}
 /* 머리띠: 남색 바탕, 금색 글자 */
-.top{background:linear-gradient(180deg,var(--navy),var(--navy2));color:#fff;box-shadow:0 6px 18px -10px rgba(15,28,46,.6)}
-.top .wrap{padding:12px var(--pad) 12px}
+header.top{background:linear-gradient(180deg,var(--navy),var(--navy2));color:#fff;box-shadow:0 6px 18px -10px rgba(15,28,46,.6)}
+header.top .wrap{padding:12px var(--pad) 12px}
+.ar .top{position:static;background:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;color:inherit}
 .brand h1.wm{color:var(--gold-hi);font-size:23px}
 .brand .sub{color:rgba(255,255,255,.72)}
 .mark{width:42px;height:42px;border-radius:12px;box-shadow:0 0 0 1px rgba(227,201,143,.35),0 4px 10px rgba(0,0,0,.35)}
@@ -544,6 +545,7 @@ nav.tabs .pi{width:56px;height:34px;transition:background .15s}
 nav.tabs svg{width:24px;height:24px}
 nav.tabs button[aria-selected=true]{color:var(--ink);font-weight:800}
 nav.tabs button[aria-selected=true] .pi{background:linear-gradient(180deg,var(--navy),var(--navy2));color:var(--gold-hi);box-shadow:0 3px 8px -2px rgba(15,28,46,.45)}
+@media(min-width:1024px){nav.tabs{box-shadow:1px 0 0 var(--line)}nav.tabs button{font-size:17px;height:54px}nav.tabs .pi{width:auto;height:auto;background:none!important;box-shadow:none!important}nav.tabs button[aria-selected=true]{background:linear-gradient(180deg,var(--navy),var(--navy2));color:var(--gold-hi)}nav.tabs button[aria-selected=true] .pi{color:var(--gold-hi)}}
 /* 저장 줄 */
 .savebar{background:linear-gradient(180deg,var(--card-hi),var(--card-lo));box-shadow:0 -1px 0 var(--line),0 -12px 24px -14px rgba(15,28,46,.3)}
 .savebar .sum b{font-size:20px}
