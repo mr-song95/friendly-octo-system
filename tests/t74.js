@@ -1,0 +1,36 @@
+const {JSDOM}=require('/tmp/jt/node_modules/jsdom');const fs=require('fs');const vm=require('vm');
+const mock=require('./gasmock2.js')();const ctx=vm.createContext({...mock.g,JSON,String,Number,Date,Object,Math});
+vm.runInContext(fs.readFileSync('/home/user/ismade-field-app/apps-script/Code.gs','utf8'),ctx);
+ctx.handlePost_(JSON.stringify({action:'setpin',who:'지훈',newPin:'1234'}));ctx.handlePost_(JSON.stringify({action:'setpin',who:'박부장',newPin:'2222',pin:'1234'}));
+let calls=[];vm.runInContext("mailAlerts_=function(){return [{id:'m1',kind:'mail',title:'새 발주 메일: 대동',body:'발주서'}]};dueAlerts_=function(){return [{id:'d1',kind:'due',title:'납기일 확인 필요',body:'주문'}]};ruleAlerts_=function(){return [1,2,3].map(n=>({id:'r'+n,kind:'rules',title:'온라인 출고 · 박은혜',body:'줄 '+n}))};",ctx);
+const html=fs.readFileSync('/home/user/ismade-field-app/app/src/main/assets/index.html','utf8');
+async function open(pin){let store=Object.assign({'field.pin':pin},globalThis.EXTRA||{});
+function run(){let ok,fail;const r={withSuccessHandler(f){ok=f;return r},withFailureHandler(f){fail=f;return r},rpc(m,b){calls.push(JSON.parse(b).action);setTimeout(()=>{try{ok(ctx.rpc(m,b))}catch(e){fail(e)}},5)}};return r}
+const dom=new JSDOM(html,{runScripts:'dangerously',pretendToBeVisual:true,url:'https://n-abc.script.googleusercontent.com/',beforeParse(x){x.google={script:{get run(){return run()}}};x.scrollTo=()=>{};
+  Object.defineProperty(x,'localStorage',{value:{getItem:k=>store[k]??null,setItem:(k,v)=>store[k]=String(v),removeItem:k=>delete store[k]}})}});
+dom.window.addEventListener('error',e=>console.log('ERR',e.message));await new Promise(r=>setTimeout(r,150));return {d:dom.window.document,store}}
+const ok=(n,c,x)=>console.log(c?'통과':'실패 ✗',n,x===undefined?'':x);
+const typeQ=(d,v)=>{const q=d.getElementById('qty');q.value=v;q.dispatchEvent(new d.defaultView.Event('input',{bubbles:true}))};
+(async()=>{mock.led['주문'].push(['SY-1228-1',new Date('2026-12-28T00:00:00Z'),'SY','',10,10,'2027-01-05','접수','차주 / 발주서 코드 GC-C-2 (퍼팩트 2단 특대형(C) 그레이) 확인 필요']);
+ let {d}=await open('2222');let $=i=>d.getElementById(i),W=d.defaultView;await new Promise(r=>setTimeout(r,300));
+ d.querySelector('#types button[data-t=prod]').click();
+ const gb=d.querySelector('#orderList [data-gap]');gb.click();ok('코드 없는 주문 → 저장 못 함',$('save').disabled||d.body.classList.contains('nosel'),$('save').textContent);
+ const b=d.querySelector('#orderList [data-make]');b.click();const filled=$('qty').value;
+ $('qty').focus();await new Promise(r=>setTimeout(r,5));ok('수량 칸 누르면 전체 선택',d.activeElement===$('qty'),filled);
+ typeQ(d,'7');ok('만들 것에서 채운 뒤 숫자 쳐서 바꿈',/· 7개/.test($('sumLine').textContent)&&!$('save').disabled,$('sumLine').textContent);
+ typeQ(d,'1.5');ok('제품 소수 → 안내 + 저장 막음',$('save').disabled&&/소수/.test($('qtyHint').textContent)&&!$('qtyHint').hidden,$('qtyHint').textContent);
+ typeQ(d,'-3');ok('음수 → 안내',$('save').disabled&&/0보다 큰/.test($('qtyHint').textContent),$('qtyHint').textContent);
+ typeQ(d,'0');ok('0 → 안내',$('save').disabled&&/0개/.test($('qtyHint').textContent));
+ typeQ(d,'');ok('빈칸 → 안내 없이 저장 꺼짐',$('save').disabled&&$('qtyHint').hidden);
+ typeQ(d,'1003');ok('1003 → 많다고 알려 줌',!$('save').disabled&&/많은 수량/.test($('qtyHint').textContent),$('qtyHint').textContent);
+ const n0=calls.filter(x=>x==='add').length;$('save').click();await new Promise(r=>setTimeout(r,30));
+ ok('1003 저장 누르면 한 번 더 묻기',/1,003개 맞아요/.test($('save').textContent)&&calls.filter(x=>x==='add').length===n0,$('save').textContent);
+ $('qty').dispatchEvent(new W.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));ok('Enter는 자판 닫기(저장 안 함)',calls.filter(x=>x==='add').length===n0);
+ typeQ(d,'12');ok('정상 숫자는 안내 없음',$('qtyHint').hidden&&!$('save').disabled);
+ d.querySelector('#types button[data-t=in]').click();await new Promise(r=>setTimeout(r,20));
+ ok('자재 입고는 소수 자판',$('qty').inputMode==='decimal');
+ d.querySelector('#types button[data-t=count]').click();await new Promise(r=>setTimeout(r,20));typeQ(d,'0');
+ ok('자재 확인은 0도 안내 없음',$('qtyHint').hidden,$('qtyHint').textContent);
+ d.querySelector('#types button[data-t=out]').click();await new Promise(r=>setTimeout(r,20));
+ ok('출고는 정수 자판',$('qty').inputMode==='numeric');
+ process.exit(0)})();

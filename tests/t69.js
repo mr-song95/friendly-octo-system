@@ -37,7 +37,7 @@ const rows=()=>mock.app['온라인출고'].slice(1);
   tap('BE-B');await wait(20);$('onlCart').querySelector('[data-oq="1|-1"]').click();await wait(20);
   ok('− 눌러 0이면 줄이 빠짐',inp().length===1);
   tap('GE-B');await wait(20);inp()[1].value='';inp()[1].dispatchEvent(new W.Event('input',{bubbles:true}));await wait(20);
-  ok('빈 수량이면 안내',/수량을 넣어/.test($('onlCart').textContent));
+  ok('빈 수량이면 안내',/수량이 빈 줄/.test($("onlCart").textContent));
   $('onlPickSend').click();await wait(30);ok('빈 수량이면 안 올라감',rows().length===3);
   inp()[1].value='3';inp()[1].dispatchEvent(new W.Event('input',{bubbles:true}));await wait(20);
   ok('합계 2가지 8개',/합계 2가지 8개/.test($('onlCart').textContent),$('onlCart').querySelector('.osum').textContent);

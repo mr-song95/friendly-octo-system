@@ -590,7 +590,7 @@ nav.tabs button{font-size:13.5px}
 .ord .t{font-size:18px}.ord .s{font-size:14.5px}.ord .q{font-size:19px}
 #onlPick .pick button[aria-pressed=true] em{display:inline-block;min-width:30px;padding:1px 8px;border-radius:999px;background:rgba(255,255,255,.25);font-size:16px;font-weight:900;text-align:center}
 .ocsum{width:100%;margin:10px 0 0;min-height:52px;font-weight:800}
-.ocfold{min-height:32px!important;padding:0 10px;font-size:14px;float:right}
+.ocfold{min-height:32px!important;padding:0 10px;font-size:14px;margin-left:auto}.ocart>p.gh{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 #onlPickSend{position:sticky;bottom:calc(var(--nav) + var(--sab) + 8px);z-index:4;margin-top:10px;min-height:60px;font-size:18px}
 @media(min-width:1024px){#onlPickSend{bottom:12px}}
 .ocl b{font-size:17px}.ocl input{min-height:46px;font-size:19px}.ocl button{min-height:46px}
@@ -607,6 +607,21 @@ nav.tabs button{font-size:13.5px}
   .kpis span{font-size:11.5px;word-break:keep-all}.pick button>.pi2{width:30px;height:30px}.pick button>.pi2 svg{width:22px;height:22px}
   .pick button{column-gap:7px}.pick button span{font-size:13.5px}
 }
+.otile{display:flex;flex-direction:column;gap:6px;min-width:0}.otile>button{width:100%}
+.otile.on{background:var(--sunk);border-radius:16px;padding:0 0 6px}
+.oq{display:flex;gap:6px;align-items:center;min-width:0}.otile .oq{padding:0 6px}
+.oq button{min-height:46px;min-width:44px;padding:0;font-size:22px;font-weight:800}
+.oq input{flex:1;min-width:44px;width:0;min-height:46px;text-align:center;font-size:20px;font-weight:800;font-feature-settings:"tnum";border:2px solid var(--acc);border-radius:12px;background:var(--surface);color:var(--ink);padding:0 4px}
+.ocl{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.ocl>div:first-child{flex:1 1 84px;min-width:0}.ocl .oq{flex:0 0 164px}.ocl>[data-orm]{flex:0 0 auto}
+.ocl b{word-break:keep-all;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ocl span{display:block;word-break:keep-all}
+.oq button{display:flex;align-items:center;justify-content:center;line-height:1}
+.otile .oq{gap:4px;padding:0 4px}.otile .oq button{min-width:38px;width:38px}.oq input{font-size:19px;padding:0 2px}
+@media(max-width:380px){.otile .oq button{min-width:32px;width:32px;font-size:20px}.otile .oq{gap:3px;padding:0 3px}.oq input{font-size:17px}.ocl .oq{flex-basis:150px}}
+.qhint{margin:6px 2px 0;font-size:14.5px;font-weight:700;color:var(--red,#b91c1c)}.qhint.qbig{color:#b45309}
+#qty{padding:0 6px;-moz-appearance:textfield;appearance:textfield}#qty::-webkit-inner-spin-button,#qty::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+@media(max-width:380px){.qty{grid-template-columns:58px minmax(0,1fr) 58px}.qty input{font-size:32px}}
+
+@media(max-width:380px){.stbl td,.stbl th{padding:4px 3px}.stbl select{min-width:76px}.stbl input{width:52px;padding:2px 3px}.stbl td:first-child{min-width:52px}.stbl .rname{min-width:76px}.stbl .rx{padding:2px 5px}}
 </style>
 </head>
 <body data-type="out">
@@ -664,7 +679,7 @@ nav.tabs button{font-size:13.5px}
   </div><div class="col-b">
     <div class="card">
       <div class="row step"><p class="lab" id="qtyLab">수량 (개)</p>
-        <div class="qty"><button id="minus" aria-label="1 빼기">−</button><input type="number" id="qty" inputmode="numeric" min="0" placeholder="0"><button id="plus" aria-label="1 더하기">+</button></div>
+        <div class="qty"><button id="minus" aria-label="1 빼기">−</button><input type="number" id="qty" inputmode="numeric" min="0" placeholder="0"><button id="plus" aria-label="1 더하기">+</button></div><p class="qhint" id="qtyHint" hidden></p>
         <div class="quick" id="quick"></div>
       </div>
     </div>
@@ -976,7 +991,11 @@ function renderOrders(){if(S.type==='prod'){const L=makeList();if(!L.length&&!OG
     return `<button class="ord" data-order="${esc(o[0])}|${esc(o[3])}" aria-pressed="${S.order===o[0]&&S.code===o[3]}"><span class="d ${cls}">${esc(dl)}</span><span><span class="t">${esc(o[3])}</span><span class="s"> ${esc(CUST[o[2]]||o[2])} · ${esc(i?shortName(i[1]):'')}${o[7]==='확인 필요'?' · 확인 필요':''}</span></span><span class="q">${fmt(o[5])}개</span></button>`}).join('')+gapHtml()}
 function unit(){if(isItem())return'개';const m=mat(S.mcode);return m?m[2]:'개'}
 function label(){if(isItem())return S.code||'품목 선택';const m=mat(S.mcode);return m?m[1]:'자재 선택'}
-function renderSum(){const q=Number(S.qty);const ok=S.type==='count'?S.qty!==''&&q>=0:q>0;const td=S.date===today();
+function qtyProblem(){const el=$('qty'),q=Number(S.qty);if(el&&el.validity&&el.validity.badInput)return['숫자만 넣어 주세요','bad'];if(S.qty==='')return['',''];
+  if(q<0)return[S.type==='count'?'0 이상으로 넣어 주세요':'0보다 큰 수를 넣어 주세요','bad'];if(isItem()&&!Number.isInteger(q))return['제품 수량은 소수 없이 넣어 주세요','bad'];
+  if(S.type!=='count'&&q===0)return['0개는 저장할 수 없어요','bad'];if(q>bigLimit())return['평소보다 많은 수량이에요. 저장할 때 한 번 더 확인해요','big'];return['','']}
+function renderSum(){const q=Number(S.qty);const qp=qtyProblem();const ok=(S.type==='count'?S.qty!==''&&q>=0:q>0)&&qp[1]!=='bad';
+  {const h=$('qtyHint');if(h){h.hidden=!qp[0];h.textContent=qp[0];h.className='qhint'+(qp[1]==='big'?' qbig':'')}const qi=$('qty');if(qi)qi.inputMode=isItem()?'numeric':'decimal'}const td=S.date===today();
   $('moreSum').textContent=td?'오늘':Number(S.date.slice(5,7))+'월 '+Number(S.date.slice(8))+'일';$('moreSum').className=td?'':'warn';
   const meta=[S.editId?'수정 중':'',S.type==='out'&&S.order?'주문 '+S.order:'',td?'오늘':S.date,S.by||'입력자를 골라 주세요'].filter(Boolean).join(' · ');
   $('sumLine').innerHTML=`<b>${esc(label())} · ${fmt(q)}${esc(unit())}</b><span class="${!td||!S.by?'warn':''}">${esc(meta)}</span>`;
@@ -1088,6 +1107,19 @@ function renderOnl(){onlTables();try{localStorage.setItem('field.onlSeen',String
 $('onlSeller').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;S.onlSeller=b.dataset.s;OCART.arm=0;OCART.more=0;renderOnl()});
 /* 70판: 박총무님 온라인 출고 — 사진 대신 제품을 눌러 고르고 수량만 넣기 (읽는 과정 없음 → '글씨가 애매해요' 없음) */
 const OCART=(()=>{let c={};try{c=JSON.parse(localStorage.getItem('field.onlCart')||'{}')||{}}catch{};return{lines:c,arm:0,armT:0}})();
+/* 72판: 수량은 −/+ 말고 숫자로 바로 칠 수 있게 (제품 카드·올릴 목록 둘 다) */
+const ocQty=(x,k)=>`<div class="oq"><button class="ghost" data-oq="${k}|-1" aria-label="${esc(x.c)} 하나 빼기">−</button><input type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="next" maxlength="6" autocomplete="off" data-oqi="${k}" value="${esc(x.q===''?'':String(x.q))}" placeholder="수량" aria-label="${esc(x.c)} 수량"><button class="ghost" data-oq="${k}|1" aria-label="${esc(x.c)} 하나 더">+</button></div>`;
+function numIn(raw,dec){const t=String(raw??'').replace(/[,\s]/g,'');if(t==='')return{v:'',note:''};const neg=/-/.test(t);let d=t.replace(/[^\d.]/g,'');const fr=/\./.test(d);
+  if(!dec)d=d.split('.')[0];else{const a=d.split('.');d=a[0]+(a.length>1?'.'+a.slice(1).join(''):'')}const v=d===''||d==='.'?'':Number(d);
+  return{v,note:neg?'음수는 못 넣어요':fr&&!dec?'소수는 못 넣어요':''}}
+function ocTot(L){return L.reduce((a,y)=>a+(Number(y.q)||0),0)}
+function ocSumHtml(L){const tot=ocTot(L),bad=L.some(y=>!(Number(y.q)>0)),big=L.some(y=>Number(y.q)>300);return `합계 ${L.length}가지 ${fmt(tot)}개${bad?' · <span style="color:var(--red)">수량이 빈 줄이 있어요</span>':''}${big?' · <span style="color:#b45309">300개 넘는 줄이 있어요</span>':''}`}
+function ocSync(k,from){const L=ocL(),x=L[k];if(!x)return;const v=x.q===''?'':String(x.q);
+  $$('[data-oqi="'+k+'"]').forEach(i=>{if(i!==from&&i.value!==v)i.value=v});$$('[data-oem="'+k+'"]').forEach(e=>e.textContent=(x.q===''?'?':fmt(x.q))+'개');
+  const sm=$('onlCart').querySelector('.osum');if(sm)sm.innerHTML=ocSumHtml(L);const os=$('onlCart').querySelector('[data-ocopen]');if(os)os.textContent=`올릴 목록 ${L.length}가지 ${fmt(ocTot(L))}개 · 펼쳐서 고치기`;
+  const sb=$('onlPickSend');OCART.arm=0;sb.classList.remove('arm');sb.textContent=`올리기 · ${L.length}가지 ${fmt(ocTot(L))}개`}
+function ocInput(ev){const t=ev.target.closest&&ev.target.closest('[data-oqi]');if(!t)return;const k=Number(t.dataset.oqi),x=ocL()[k];if(!x)return;const r=numIn(t.value,false);
+  if(r.note)toast(r.note+'. 0보다 큰 정수로 넣어 주세요');{const nv=r.v===''?'':String(r.v);if(t.value!==nv)t.value=nv}x.q=r.v;ocSave();ocSync(k,t)}
 const ocSave=()=>{try{localStorage.setItem('field.onlCart',JSON.stringify(OCART.lines))}catch{}};
 const ocSel=()=>S.onlSeller||'홈앤써(신영)';
 const ocL=()=>(OCART.lines[ocSel()]=OCART.lines[ocSel()]||[]);
@@ -1111,7 +1143,7 @@ function pIcon(code,name){const n=String(name||''),c=String(code||'').toUpperCas
 function renderOnlPick(){if(!$('onlPick'))return;const mode=S.onlMode||'pick';$$('#onlMode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===mode));
   $('onlPickBox').hidden=mode!=='pick';$('onlTextBox').hidden=mode!=='text';if(mode!=='pick')return;
   const L=ocL(),inC=c=>L.find(x=>x.c===c);const q=String($('onlFind').value||'').trim().toLowerCase();
-  const btn=i=>{const x=inC(i[0]);return `<button data-oc="${esc(i[0])}" aria-pressed="${!!x}">${pIcon(i[0],i[1])}<b>${esc(i[0])}</b><span>${esc(shortName(i[1]))}${x?` · <em>${fmt(x.q||0)}개</em>`:''}</span></button>`};
+  const btn=i=>{const x=inC(i[0]),k=L.indexOf(x);return `<div class="otile${x?' on':''}"><button data-oc="${esc(i[0])}" aria-pressed="${!!x}">${pIcon(i[0],i[1])}<b>${esc(i[0])}</b><span>${esc(shortName(i[1]))}${x?` · <em data-oem="${k}">${x.q===''?'?':fmt(x.q)}개</em>`:''}</span></button>${x?ocQty(x,k):''}</div>`};
   if(!M.items.length){$('onlPick').innerHTML='<div class="empty">장부에 연결되면 제품 목록이 나와요</div>'}
   else if(q){const toks=q.split(/\s+/);const f=M.items.filter(live).filter(i=>{const h=(i[0]+' '+i[1]).toLowerCase();return toks.every(k=>h.includes(k))}).slice(0,30);
     $('onlPick').innerHTML=f.length?`<p class="gh">찾은 제품</p><div class="pick">${f.map(btn).join('')}</div>`:'<div class="empty">맞는 제품이 없어요. 코드나 이름을 다르게 적어 보세요</div>'}
@@ -1120,22 +1152,22 @@ function renderOnlPick(){if(!$('onlPick'))return;const mode=S.onlMode||'pick';$$
       (rest.length?(freq.length&&!OCART.more?`<button class="ghost" data-omore style="width:100%;margin-top:10px">다른 제품 보기 (${rest.length}개)</button>`:`<p class="gh">${freq.length?'다른 제품':'제품'}</p><div class="pick">${rest.map(btn).join('')}</div>`):'')+`<p class="hint" style="margin:8px 2px 0">목록에 없으면 위 찾기 칸에 코드나 이름을 적어요</p>`}
   const tot=L.reduce((a,x)=>a+(Number(x.q)||0),0),bad=L.some(x=>!(Number(x.q)>0));
   if(L.length&&!OCART.open&&!OCART.arm){$('onlCart').innerHTML=`<button class="ghost ocsum" data-ocopen>올릴 목록 ${L.length}가지 ${fmt(tot)}개 · 펼쳐서 고치기</button>`}else
-  $('onlCart').innerHTML=L.length?`<div class="ocart"><p class="gh" style="margin:0 0 4px">올릴 목록 · ${esc(ocSel())} · ${esc($('onlDate').value||today())}${OCART.arm?'':' <button class="ghost ocfold" data-ocfold>접기</button>'}</p>${L.map((x,k)=>{const it=item(x.c);return `<div class="ocl"><div><b>${esc(x.c)}</b><span>${esc(it?shortName(it[1]):'')}</span></div><button class="ghost" data-oq="${k}|-1" aria-label="하나 빼기">−</button><input inputmode="numeric" data-oqi="${k}" value="${esc(x.q===''?'':String(x.q))}" aria-label="${esc(x.c)} 수량"><button class="ghost" data-oq="${k}|1" aria-label="하나 더">+</button><button class="ghost" data-orm="${k}">빼기</button></div>`}).join('')}<p class="osum">합계 ${L.length}가지 ${fmt(tot)}개${bad?' · <span style="color:var(--red)">수량을 넣어 주세요</span>':''}</p></div>`:'';
+  $('onlCart').innerHTML=L.length?`<div class="ocart"><p class="gh" style="margin:0 0 4px">올릴 목록 · ${esc(ocSel())} · ${esc($('onlDate').value||today())}${OCART.arm?'':' <button class="ghost ocfold" data-ocfold>접기</button>'}</p>${L.map((x,k)=>{const it=item(x.c);return `<div class="ocl"><div><b>${esc(x.c)}</b><span>${esc(it?shortName(it[1]):'')}</span></div>${ocQty(x,k)}<button class="ghost" data-orm="${k}">빼기</button></div>`}).join('')}<p class="osum">${ocSumHtml(L)}</p></div>`:'';
   const sb=$('onlPickSend');sb.disabled=!L.length;sb.hidden=!L.length;sb.classList.toggle('arm',!!OCART.arm);
   if(!L.length)sb.textContent='제품을 눌러 고르세요';
   else if(OCART.arm){const d=$('onlDate').value||today();const had=(ONL.rows||[]).some(r=>String(r[0]).slice(0,10)===d&&String(r[1])===ocSel()&&Number(r[4]));sb.textContent=`${L.length}가지 ${fmt(tot)}개 맞으면 한 번 더 누르세요`+(had?' (그날 올린 줄에 더해져요)':'')}
   else sb.textContent=`올리기 · ${L.length}가지 ${fmt(tot)}개`}
 $('onlMode').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;S.onlMode=b.dataset.m;OCART.arm=0;renderOnlPick()});
 $('onlFind').addEventListener('input',()=>renderOnlPick());
-$('onlPick').addEventListener('click',ev=>{if(ev.target.closest('[data-omore]')){OCART.more=1;renderOnlPick();return}const b=ev.target.closest('[data-oc]');if(!b)return;const c=b.dataset.oc,L=ocL();let x=L.find(y=>y.c===c);
+$('onlPick').addEventListener('click',ev=>{if(ev.target.closest('[data-omore]')){OCART.more=1;renderOnlPick();return}const qb=ev.target.closest('[data-oq]');if(qb){ocStep(qb);return}const b=ev.target.closest('[data-oc]');if(!b)return;const c=b.dataset.oc,L=ocL();let x=L.find(y=>y.c===c);
   if(x)x.q=(Number(x.q)||0)+1;else{x={c,q:1};L.push(x)}OCART.arm=0;ocSave();$('onlFind').value='';renderOnlPick();
   });
 $('onlCart').addEventListener('click',ev=>{if(ev.target.closest('[data-ocopen]')){OCART.open=1;renderOnlPick();return}if(ev.target.closest('[data-ocfold]')){OCART.open=0;renderOnlPick();return}const b=ev.target.closest('[data-oq],[data-orm]');if(!b)return;const L=ocL();
-  if(b.dataset.orm!==undefined){L.splice(Number(b.dataset.orm),1)}else{const [k,dv]=b.dataset.oq.split('|').map(Number);const x=L[k];if(!x)return;x.q=Math.max(0,(Number(x.q)||0)+dv);if(!x.q&&dv<0)L.splice(k,1)}
-  OCART.arm=0;ocSave();renderOnlPick()});
-$('onlCart').addEventListener('input',ev=>{const t=ev.target.closest('[data-oqi]');if(!t)return;const x=ocL()[Number(t.dataset.oqi)];if(!x)return;const v=t.value.replace(/[^\d]/g,'');x.q=v===''?'':Number(v);OCART.arm=0;ocSave();
-  const L=ocL(),tot=L.reduce((a,y)=>a+(Number(y.q)||0),0),bad=L.some(y=>!(Number(y.q)>0));const sm=$('onlCart').querySelector('.osum');if(sm)sm.innerHTML=`합계 ${L.length}가지 ${fmt(tot)}개${bad?' · <span style="color:var(--red)">수량을 넣어 주세요</span>':''}`;$('onlPickSend').textContent=`올리기 · ${L.length}가지 ${fmt(tot)}개`;$('onlPickSend').classList.remove('arm')});
-$('onlPickSend').onclick=async()=>{const L=ocL();if(!L.length)return;if(L.some(x=>!(Number(x.q)>0))){toast('수량이 빈 줄이 있어요. 넣거나 빼기를 눌러 주세요');return}
+  if(b.dataset.orm!==undefined){L.splice(Number(b.dataset.orm),1);OCART.arm=0;ocSave();renderOnlPick()}else ocStep(b)});
+function ocStep(b){const L=ocL();const [k,dv]=b.dataset.oq.split('|').map(Number);const x=L[k];if(!x)return;const n=Math.max(0,(Number(x.q)||0)+dv);
+  if(!n&&dv<0){L.splice(k,1);OCART.arm=0;ocSave();renderOnlPick();return}x.q=n;ocSave();ocSync(k,null)}
+$('onlCart').addEventListener('input',ocInput);$('onlPick').addEventListener('input',ocInput);
+$('onlPickSend').onclick=async()=>{const L=ocL();if(!L.length)return;if(L.some(x=>!(Number(x.q)>0))){toast('수량이 빈 줄(또는 0개)이 있어요. 숫자를 넣거나 빼기를 눌러 주세요');OCART.open=1;renderOnlPick();const e=[...$('onlCart').querySelectorAll('[data-oqi]')].find(i=>!(Number(i.value)>0));if(e)e.focus();return}
   if(!OCART.arm||Date.now()-OCART.armT>15000){OCART.arm=1;OCART.armT=Date.now();renderOnlPick();return}
   const d=$('onlDate').value||today(),sel=ocSel();const op={action:'tableAdd',name:'온라인 출고',id:newId(),rows:L.map(x=>{const it=item(x.c);return[d,sel,x.c,it?shortName(it[1]):x.c,Number(x.q),'앱에서 골라 넣음','','','']})};
   const n=L.length,tot=L.reduce((a,x)=>a+Number(x.q),0);OCART.lines[sel]=[];OCART.arm=0;OCART.open=0;ocSave();renderOnlPick();
@@ -1619,6 +1651,14 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b
 $('minus').onclick=()=>{S.qty=String(Math.max(0,(Number(S.qty)||0)-1));$('qty').value=S.qty;renderSum()};
 $('plus').onclick=()=>{S.qty=String((Number(S.qty)||0)+1);$('qty').value=S.qty;renderSum()};
 ['qty','boxes','memo','date','receiver'].forEach(k=>$(k).addEventListener('input',()=>{S[k]=$(k).value;if(k==='date'&&!S.date)S.date=today();renderSum()}));
+$('qty').addEventListener('keyup',()=>{S.qty=$('qty').value;renderSum()});
+/* 72판: 숫자 칸은 누르면 있던 숫자가 전체 선택돼 바로 새 숫자로 바뀌고, Enter·Tab이면 다음 수량 칸으로 */
+const NUMSEL='input[inputmode=numeric]:not([type=password]),input[inputmode=decimal]:not([type=password])';
+document.addEventListener('focusin',e=>{const t=e.target;if(!(t&&t.matches&&t.matches(NUMSEL)))return;setTimeout(()=>{try{if(document.activeElement===t)t.select()}catch{}},0)});
+document.addEventListener('keydown',e=>{const t=e.target;if(!(t&&t.matches&&t.matches(NUMSEL+',input[data-rq]')))return;if(e.key!=='Enter'&&!(e.key==='Tab'&&!e.altKey&&!e.ctrlKey&&!e.metaKey))return;
+  const box=t.closest('#onlPick,#onlCart,#cList,table');if(!box){if(e.key==='Enter'){e.preventDefault();t.blur()}return}
+  const all=[...box.querySelectorAll(NUMSEL+',input[data-rq]')].filter(i=>!i.disabled&&!i.closest('[hidden]'));const st=e.shiftKey?-1:1;let n=all.indexOf(t)+st;while(n>=0&&n<all.length&&t.dataset.oqi!==undefined&&all[n].dataset.oqi===t.dataset.oqi)n+=st;
+  if(n>=0&&n<all.length){e.preventDefault();all[n].focus()}else if(e.key==='Enter'){e.preventDefault();t.blur()}});
 $('mq').addEventListener('input',()=>{S.mq=$('mq').value;$('supRow').hidden=!!S.mq.trim();renderMats()});
 $('direct').addEventListener('input',()=>{const v=$('direct').value.trim().toUpperCase();const i0=item(v);const i=live(i0)?i0:null;const loose=!M.items.length&&/^[A-Z]{1,2}-[A-Z0-9]{1,3}(-\d{1,2})?$/.test(v);
   $('direct').classList.toggle('bad',!!v&&!i&&!loose);if(i){S.code=v;S.dest=i[2];renderForm();$('direct').value=v}else if(loose){S.code=v;renderForm();$('direct').value=v}});
@@ -1850,7 +1890,7 @@ async function pdel(id){const st=PDEL[id]||{};if(st.s==='load'||st.s==='go')retu
     const d=j&&j.del||{};toast('사진을 지웠어요'+(d.count?` · 장부 ${d.count}줄 취소`:'')+(d.trashed?' · 드라이브는 휴지통으로':'')+(d.note?' · '+d.note:''))}
   catch(e){delete PDEL[id];pdelRender();toast(String(e&&e.message||e).replace(/^Error: /,''))}}
 function readLinesFrom(id){const r=READS.find(x=>x.id===id);if(!r)return null;const d=RDRAFT[id]||{};
-  const q=v=>{v=String(v===null||v===undefined?'':v).trim();return v===''?null:Number(v.replace(/[^\d]/g,''))};
+  const q=v=>{const r=numIn(v,false);return r.v===''?null:r.v};
   const lines=r.lines.map((l,i)=>({code:l.noCode?'__name__':l.code,name:l.name,qty:l.qty,drop:!!(d[i]&&d[i].drop)}));
   const adds=(d.add||[]).map(a=>({code:a.code||'',name:a.name||'',qty:q(a.qty)}));
   $$('[data-rc]').forEach(x=>{const [rid,i]=x.dataset.rc.split('|');if(rid!==id)return;if(i[0]==='a')adds[+i.slice(1)].code=x.value;else lines[+i].code=x.value});
@@ -1860,7 +1900,7 @@ function readLinesFrom(id){const r=READS.find(x=>x.id===id);if(!r)return null;co
 function rdSet(a,i,o){const d=(RDRAFT[a]=RDRAFT[a]||{});if(i[0]==='a'){const x=rAdd(a)[+i.slice(1)];if(x)Object.assign(x,o)}else d[i]=Object.assign(d[i]||{},o)}
 document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset)return;if(t.dataset.rd){const d=(RDRAFT[t.dataset.rd]=RDRAFT[t.dataset.rd]||{});d.date=t.value;return}const k=t.dataset.rc?'rc':t.dataset.rq?'rq':t.dataset.rn?'rn':'';if(!k)return;const [a,i]=t.dataset[k].split('|');
   rdSet(a,i,k==='rc'?{code:t.value}:k==='rq'?{qty:t.value}:{name:t.value});if(k==='rc'){try{t.blur()}catch{}RPEND=false;setTimeout(renderReads,0)}});
-document.addEventListener('input',e=>{const t=e.target;if(!t||!t.dataset)return;const k=t.dataset.rq?'rq':t.dataset.rn?'rn':'';if(!k)return;const [a,i]=t.dataset[k].split('|');rdSet(a,i,k==='rq'?{qty:t.value}:{name:t.value})});
+document.addEventListener('input',e=>{const t=e.target;if(!t||!t.dataset)return;const k=t.dataset.rq?'rq':t.dataset.rn?'rn':'';if(!k)return;if(k==='rq'){const r=numIn(t.value,false);if(r.note)toast(r.note+'. 0보다 큰 정수로 넣어 주세요');const nv=r.v===''?'':String(r.v);if(t.value!==nv)t.value=nv}const [a,i]=t.dataset[k].split('|');rdSet(a,i,k==='rq'?{qty:t.value}:{name:t.value})});
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-rdrop],[data-radd]');if(!b)return;e.stopPropagation();
   if(b.dataset.radd){const id=b.dataset.radd;const r=(READS||[]).find(x=>x.id===id)||{};rAdd(id).push({code:r.kind==='in'?'':'',name:'',qty:''});renderReads();return}
   const [a,i]=b.dataset.rdrop.split('|');if(i[0]==='a'){rAdd(a).splice(+i.slice(1),1)}else{const d=(RDRAFT[a]=RDRAFT[a]||{});d[i]=Object.assign(d[i]||{},{drop:!(d[i]&&d[i].drop)})}renderReads()},true);
