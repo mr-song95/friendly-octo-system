@@ -60,7 +60,7 @@ function auth_(pin) {
   if (!u) { if (pin) c.put('pinFails', String(fails + 1), 600); return null; }
   return { who: u.who, role: roleOf_(u.who) };
 }
-function people_() { const P = pins_(); return Object.keys(P).map(h => ({ who: P[h].who, role: roleOf_(P[h].who) })); }
+function people_() { const P = pins_(), R = roles_(); return Object.keys(P).map(h => ({ who: P[h].who, role: ROLE_OF[P[h].who] || (R[P[h].who] === 'online' ? 'online' : 'staff') })); } // 30판: 권한은 한 번만 읽음
 function setPin_(me, b) {
   const who = String(b.who || '').trim().slice(0, 20), pin = String(b.newPin || '');
   if (!who) return { ok: false, error: '이름이 비었어요' };
@@ -84,11 +84,28 @@ function ledger_() { return LEDGER_ || (LEDGER_ = SpreadsheetApp.openById(LEDGER
 /* 20판: 새로고침이 느려서 재고·주문·실사·미수금·표를 잠깐(2분) 기억해 둔다. 앱·사진 읽기로 무엇이든 쓰면 바로 새로 계산한다. */
 function gen_() { const c = CacheService.getScriptCache(); let g = c.get('gen'); if (!g) { g = String(Date.now()); try { c.put('gen', g, 21600); } catch (e) {} } return g; }
 function bumpGen_() { try { CacheService.getScriptCache().put('gen', String(Date.now()) + Math.random().toString(36).slice(2, 5), 21600); } catch (e) {} }
-function memo_(name, fn) {
+/* 30판: 10분 기억(앱에서 무엇이든 쓰면 gen이 바뀌어 바로 새로 계산), 큰 값은 여러 칸에 나눠 둔다 */
+const MEMO_SEC = 600, CHUNK = 30000;
+function cacheGetBig_(c, k) {
+  const head = c.get(k); if (!head) return null;
+  if (head.charAt(0) !== '#') return head;
+  const n = Number(head.slice(1)) || 0, keys = []; for (let i = 0; i < n; i++) keys.push(k + ':' + i);
+  const got = c.getAll ? c.getAll(keys) : keys.reduce((o, x) => { o[x] = c.get(x); return o; }, {});
+  let t = ''; for (let i = 0; i < n; i++) { const part = got[k + ':' + i]; if (part === null || part === undefined) return null; t += part; }
+  return t;
+}
+function cachePutBig_(c, k, t, sec) {
+  if (t.length < CHUNK) { c.put(k, t, sec); return; }
+  const o = {}; let n = 0; for (let i = 0; i < t.length; i += CHUNK) o[k + ':' + (n++)] = t.slice(i, i + CHUNK);
+  if (n > 30) return;
+  if (c.putAll) c.putAll(o, sec); else Object.keys(o).forEach(x => c.put(x, o[x], sec));
+  c.put(k, '#' + n, sec);
+}
+function memo_(name, fn, sec) {
   const c = CacheService.getScriptCache(), k = 'memo:' + name + ':' + gen_();
-  try { const hit = c.get(k); if (hit) return JSON.parse(hit); } catch (e) {}
+  try { const hit = cacheGetBig_(c, k); if (hit) return JSON.parse(hit); } catch (e) {}
   const v = fn();
-  try { const t = JSON.stringify(v); if (t.length < 95000) c.put(k, t, 120); } catch (e) {}
+  try { cachePutBig_(c, k, JSON.stringify(v), sec || MEMO_SEC); } catch (e) {}
   return v;
 }
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
@@ -148,9 +165,8 @@ function broadcasts_(bcRows, stockRows) {
   }).filter(b => b.date >= today).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.code < b.code ? -1 : 1);
 }
 
-function readAll_(me) {
-  const b = book_();
-  const sh = b.getSheetByName('장부');
+function entries_() {
+  const sh = book_().getSheetByName('장부');
   const v = sh.getDataRange().getValues();
   const entries = [];
   for (let i = 1; i < v.length; i++) {
@@ -160,7 +176,10 @@ function readAll_(me) {
     o.id = String(o.id); o.dest = String(o.dest);
     entries.push(o);
   }
-  const cfgV = b.getSheetByName('설정').getDataRange().getValues();
+  return entries;
+}
+function cfgBase_() {
+  const cfgV = book_().getSheetByName('설정').getDataRange().getValues();
   let cfg = {}, base = {};
   cfgV.forEach(r => {
     try {
@@ -168,10 +187,15 @@ function readAll_(me) {
       if (r[0] === 'base') base = JSON.parse(r[1] || '{}');
     } catch (e) {}
   });
+  return { cfg: cfg, base: base };
+}
+function readAll_(me) {
+  const entries = me && me.role === 'online' ? [] : memo_('entries', entries_); // 30판: 장부 줄도 10분 기억(앱에서 쓰면 바로 새로)
+  const cb = memo_('cfgBase', cfgBase_), cfg = cb.cfg, base = cb.base;
   const o = { ok: true, entries: me && me.role === 'online' ? [] : entries, cfg: money_(me) ? cfg : {}, base: base, me: me || null };
   if (me && me.role === 'online') { // 9판: 온라인만 → 품목 이름(코드 맞추기용)과 온라인 출고 표만
     try { const m = master_(); o.master = { items: m.items, dests: [], mats: [], sups: [], prices: [] }; } catch (e) { o.masterError = String(e); }
-    o.tables = tables_(me); try { o.uiv = uiVer_(); } catch (e) {} o.server = 27; try { o.reads = readList_(me); } catch (e) {}
+    o.tables = memo_('tables:' + me.who + ':' + me.role, () => tables_(me)); try { o.uiv = uiVer_(); } catch (e) {} o.server = 30; try { o.reads = readList_(me); } catch (e) {}
     return o;
   }
   if (me) {
@@ -179,16 +203,16 @@ function readAll_(me) {
       const m = master_();
       o.master = money_(me) ? m : { items: m.items, dests: m.dests, mats: m.mats, sups: m.sups, prices: [] };
     } catch (e) { o.masterError = String(e); }
-    if (me.role === 'admin') { o.people = people_(); o.roles = roles_(); o.polls = {}; o.diags = {}; o.people.forEach(x => { try { const v = props_().getProperty('alertPoll:' + x.who); if (v) o.polls[x.who] = JSON.parse(v); const d = props_().getProperty('diag:' + x.who); if (d) o.diags[x.who] = JSON.parse(d); } catch (e) {} }); }
-    if (money_(me)) { try { o.ar = memo_('ar', ar_); } catch (e) { o.arError = String(e); } try { o.sends = sendList_(); } catch (e) { o.sendsError = String(e); } }
-    if (me.role === 'admin') { o.aiKey = !!aiKey_(); try { o.aliasOk = aliasOk_(); } catch (e) {} o.changes = changeList_(); }
+    if (me.role === 'admin') { o.people = people_(); o.roles = roles_(); o.polls = {}; o.diags = {}; const all = props_().getProperties(); o.people.forEach(x => { try { const v = all['alertPoll:' + x.who]; if (v) o.polls[x.who] = JSON.parse(v); const d = all['diag:' + x.who]; if (d) o.diags[x.who] = JSON.parse(d); } catch (e) {} }); } // 30판: 한 번에 읽음
+    if (money_(me)) { try { o.ar = memo_('ar', ar_); } catch (e) { o.arError = String(e); } try { o.sends = memo_('sends', sendList_, 120); } catch (e) { o.sendsError = String(e); } }
+    if (me.role === 'admin') { o.aiKey = !!aiKey_(); try { o.aliasOk = aliasOk_(); } catch (e) {} o.changes = memo_('changes', changeList_); }
     try { o.stock = memo_('stock', stock_); } catch (e) { o.stockError = String(e); }
     try { o.orders = memo_('orders', orders_); } catch (e) { o.ordersError = String(e); }
     try { o.ordGaps = memo_('ordGaps', ordGaps_); } catch (e) {} // 29판
     try { o.count = memo_('count', countView_); } catch (e) { o.countError = String(e); }
     o.tables = memo_('tables:' + me.who + ':' + me.role, () => tables_(me));
     try { o.uiv = uiVer_(); } catch (e) {}
-    o.server = 27;
+    o.server = 30;
     try { o.reads = readList_(me); } catch (e) { o.readsError = String(e); }
     try { const v = props_().getProperty('alertPoll:' + me.who); if (v) o.myPoll = JSON.parse(v); } catch (e) {}
   }
@@ -400,7 +424,7 @@ function uiVer_() {
   const hit = c.get('uiv');
   if (hit) return Number(hit);
   const v = readUi_().version || 0;
-  try { c.put('uiv', String(v), 30); } catch (e) {}
+  try { c.put('uiv', String(v), UI_SEC); } catch (e) {}
   return v;
 }
 
@@ -757,7 +781,7 @@ function dueAlerts_() {
   const cust = c => { const d = m.dests.find(x => x[2] === c); const s = { SY: '신영', MI: '명인물류', CS: '칠산', TT: '탄탄', KS: '키친센스', EM: '에버마켓' }[c]; return s || (d ? d[1] : c); };
   const nm = c => { const i = m.items.find(x => x[0] === c); return i ? String(i[1]).split(' · ')[0] : c; };
   const out = [];
-  orders_().forEach(o => {
+  memo_('orders', orders_).forEach(o => {
     const [no, , cc, code, , remain, due, st] = o;
     const what = cust(cc) + ' ' + nm(code) + ' ' + remain + '개 (' + code + ')';
     if (!due || st === '확인 필요') out.push({ id: 'due:chk:' + no + ':' + code, kind: 'due', title: '납기일 확인 필요', body: what + ' · 주문 ' + no });
@@ -800,7 +824,7 @@ function bc_(b, me) {
   if (n) sh.getRange(n, 1, 1, 6).setValues([row]); else sh.appendRow(row);
 }
 function stockAlerts_() {
-  const st = stock_();
+  const st = memo_('stock', stock_);
   const today = seoul_(new Date(), 'yyyy-MM-dd');
   if (!st.start || today < st.start || Number(seoul_(new Date(), 'H')) < 7) return [];
   // 실사 수량(기초재고)이 없는 자재는 '부족'으로 세지 않는다(실사 전 시험 기간엔 생산만큼 마이너스라 다 부족으로 보임)
@@ -860,7 +884,7 @@ function alerts_(kinds, me) {
   if (money_(me) && k.indexOf('send') < 0) k.push('send'); // 12판: 보낼 출고명세표는 돈 보는 두 분께 항상
   if (me && k.indexOf('read') < 0) k.push('read'); // 15판: 사진 바로 읽기 결과(넣음·확인 필요)는 볼 수 있는 사람에게 항상
   if (me && me.role === 'admin' && k.indexOf('staff') < 0) k.push('staff'); // 25판: 직원이 올리거나 고치면 지훈님께 (돈 내용 없이)
-  add('mail', mailAlerts_); add('due', dueAlerts_); add('stock', stockAlerts_); add('rules', () => ruleAlerts_(me)); add('send', sendAlerts_); add('read', () => readAlerts_(me)); add('staff', () => staffAlerts_(me, k.indexOf('rules') >= 0));
+  add('mail', mailAlerts_); add('due', dueAlerts_); add('stock', stockAlerts_); add('rules', () => memo_('ruleAlerts:' + me.who + ':' + me.role, () => ruleAlerts_(me), 120)); add('send', sendAlerts_); add('read', () => readAlerts_(me)); add('staff', () => staffAlerts_(me, k.indexOf('rules') >= 0));
   try { const t = me && JSON.parse(props_().getProperty('alertTest:' + me.who) || 'null'); if (t && Date.now() - Date.parse(t.at) < 10 * 60000) out.push(t); } catch (e) {}
   return { ok: true, alerts: out };
 }
@@ -979,7 +1003,16 @@ function photoView_(b, me) {
 }
 
 /* ---------- 화면 ---------- */
+/* 30판: 화면 파일을 5분 기억한다(드라이브에서 찾고 받는 데 열 때마다 2~10초 걸렸음). 새 화면은 올리고 5분 안에 나온다. */
+const UI_SEC = 300;
 function readUi_() {
+  const c = CacheService.getScriptCache();
+  try { const v = Number(c.get('uiv') || 0); if (v) { const h = cacheGetBig_(c, 'uiHtml:' + v); if (h) return { ok: true, html: h, version: v }; } } catch (e) {}
+  const r = readUi0_();
+  try { if (r.html) cachePutBig_(c, 'uiHtml:' + r.version, r.html, UI_SEC + 60); } catch (e) {}
+  return r;
+}
+function readUi0_() {
   // 11판: 화면 파일이 판마다 새로 쌓여(40개 넘음) 전부 받으면 30초가 넘어 폰이 연결을 못 했다.
   // 이름이 같은 파일 중 가장 늦게 만든 2개만 받아서 판 번호가 큰 것을 쓴다.
   const it = DriveApp.getFilesByName(UI_FILE);
@@ -993,7 +1026,7 @@ function readUi_() {
     const v = m ? Number(m[1]) : 0;
     if (v > ver) { ver = v; best = html; }
   });
-  try { CacheService.getScriptCache().put('uiv', String(ver), 30); } catch (e) {}
+  try { CacheService.getScriptCache().put('uiv', String(ver), UI_SEC); } catch (e) {}
   return { ok: true, html: best, version: ver };
 }
 
@@ -1030,7 +1063,8 @@ function handlePost_(contents) {
   let act = ''; try { act = String(JSON.parse(contents).action || ''); } catch (e) {}
   const w = READ_ONLY.indexOf(act) < 0 && !(act === 'photoDel' && !/"go"\s*:\s*true/.test(contents));
   if (w) bumpGen_();
-  try { return handlePost0_(contents); } finally { if (w) bumpGen_(); }
+  const t0 = Date.now();
+  try { return handlePost0_(contents); } finally { if (w) bumpGen_(); try { console.log('PERF ' + act + ' ' + (Date.now() - t0) + 'ms'); } catch (e) {} } // 30판: 걸린 시간을 실행 기록에 남김(속도 확인용)
 }
 function handlePost0_(contents) {
   let b;
@@ -1087,10 +1121,14 @@ function handlePost0_(contents) {
     const sh = book_().getSheetByName('장부');
     if (sh.getLastColumn && sh.getLastColumn() < COLS.length) sh.getRange(1, 19, 1, 4).setValues([['거래처·매입처코드', '조정 수량', '사진', '주문번호']]);
     if (sh.getLastColumn && sh.getLastColumn() < COLS.length + 1) sh.getRange(1, COLS.length + 1).setValue('지움');
-    sh.getRange('A:H').setNumberFormat('@');
-    sh.getRange('J:J').setNumberFormat('@');
-    sh.getRange('L:S').setNumberFormat('@');
-    sh.getRange('U:V').setNumberFormat('@');
+    const fmtDay = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd');
+    if (props_().getProperty('fmt30') !== fmtDay) { // 30판: 칸 서식은 하루 한 번만(저장할 때마다 열 전체에 다시 걸어 느렸음)
+      sh.getRange('A:H').setNumberFormat('@');
+      sh.getRange('J:J').setNumberFormat('@');
+      sh.getRange('L:S').setNumberFormat('@');
+      sh.getRange('U:V').setNumberFormat('@');
+      props_().setProperty('fmt30', fmtDay);
+    }
     if (b.action === 'add') {
       if (findRow_(sh, b.row.id) < 0) {
         const row = mirror_(Object.assign({}, b.row), 1);
@@ -1149,6 +1187,7 @@ function handlePost0_(contents) {
       return out_({ ok: false, error: 'unknown action' });
     }
     SpreadsheetApp.flush();
+    if (b.slim && ['add', 'update', 'delete'].indexOf(b.action) >= 0) return out_({ ok: true, slim: true, id: String(b.row ? b.row.id : b.id || ''), server: 30 }); // 30판: 짧은 답
     return out_(readAll_(me));
   } catch (err) {
     return out_({ ok: false, error: String(err) });
@@ -1469,7 +1508,7 @@ function sendList_() {
 }
 function sendAlerts_() {
   const out = [];
-  sendList_().forEach(s => {
+  memo_('sends', sendList_, 120).forEach(s => {
     if (!/보내기 대기|확인 필요|못 읽음/.test(s.status)) return;
     const md = String(s.date).slice(5).replace('-', '/');
     const title = s.status === '보내기 대기' ? '신영 출고명세표 ' + md + ' · ' + s.lines.length + '줄 · ' + (s.kind.indexOf('온라인') >= 0 ? '온라인 선생산분' : '발주서와 일치') + ' · 보내기 대기'
@@ -1752,7 +1791,7 @@ function readApply_(r, who) {
     }
     SpreadsheetApp.flush();
     return readSet_(r, { status: '넣음', done: done, check: Object.assign({}, r.check, { appliedAt: new Date().toISOString(), appliedBy: who || '' }) });
-  } finally { lock.releaseLock(); }
+  } finally { bumpGen_(); lock.releaseLock(); } // 30판: 사진 읽기로 넣은 줄도 바로 보이게(기억해 둔 값 버림)
 }
 
 /* ---------- 실행 ---------- */
@@ -1833,7 +1872,9 @@ function readPub_(r, me) {
   if (o.check) { const c = Object.assign({}, o.check); const clean = a => (a || []).filter(t => !/단가|금액/.test(String(t))); c.problems = clean(c.problems); c.info = clean(c.info); o.check = c; }
   return o;
 }
-function readList_(me) {
+/* 30판: 사진 읽기 목록은 20초 기억(앱에서 쓰면 바로 새로) */
+function readList_(me) { return me ? memo_('readList:' + me.who + ':' + me.role, () => readList0_(me), 20) : readList0_(me); }
+function readList0_(me) {
   const since = Date.now() - 2 * 86400000;
   return readRows_().filter(r => Date.parse(r.at) >= since && r.status !== '해당 없음' && r.status !== '지움' && readMay_(r, me) && (me.role !== 'online' || r.kind === 'onl'))
     .map(r => readPub_(r, me)).reverse().slice(0, 30);
