@@ -60,7 +60,7 @@ function auth_(pin) {
   if (!u) { if (pin) c.put('pinFails', String(fails + 1), 600); return null; }
   return { who: u.who, role: roleOf_(u.who) };
 }
-function people_() { const P = pins_(); return Object.keys(P).map(h => ({ who: P[h].who, role: roleOf_(P[h].who) })); }
+function people_() { const P = pins_(), R = roles_(); return Object.keys(P).map(h => ({ who: P[h].who, role: ROLE_OF[P[h].who] || (R[P[h].who] === 'online' ? 'online' : 'staff') })); } // 30판: 권한은 한 번만 읽음
 function setPin_(me, b) {
   const who = String(b.who || '').trim().slice(0, 20), pin = String(b.newPin || '');
   if (!who) return { ok: false, error: '이름이 비었어요' };
@@ -203,7 +203,7 @@ function readAll_(me) {
       const m = master_();
       o.master = money_(me) ? m : { items: m.items, dests: m.dests, mats: m.mats, sups: m.sups, prices: [] };
     } catch (e) { o.masterError = String(e); }
-    if (me.role === 'admin') { o.people = people_(); o.roles = roles_(); o.polls = {}; o.diags = {}; o.people.forEach(x => { try { const v = props_().getProperty('alertPoll:' + x.who); if (v) o.polls[x.who] = JSON.parse(v); const d = props_().getProperty('diag:' + x.who); if (d) o.diags[x.who] = JSON.parse(d); } catch (e) {} }); }
+    if (me.role === 'admin') { o.people = people_(); o.roles = roles_(); o.polls = {}; o.diags = {}; const all = props_().getProperties(); o.people.forEach(x => { try { const v = all['alertPoll:' + x.who]; if (v) o.polls[x.who] = JSON.parse(v); const d = all['diag:' + x.who]; if (d) o.diags[x.who] = JSON.parse(d); } catch (e) {} }); } // 30판: 한 번에 읽음
     if (money_(me)) { try { o.ar = memo_('ar', ar_); } catch (e) { o.arError = String(e); } try { o.sends = memo_('sends', sendList_, 120); } catch (e) { o.sendsError = String(e); } }
     if (me.role === 'admin') { o.aiKey = !!aiKey_(); try { o.aliasOk = aliasOk_(); } catch (e) {} o.changes = memo_('changes', changeList_); }
     try { o.stock = memo_('stock', stock_); } catch (e) { o.stockError = String(e); }
@@ -1872,7 +1872,9 @@ function readPub_(r, me) {
   if (o.check) { const c = Object.assign({}, o.check); const clean = a => (a || []).filter(t => !/단가|금액/.test(String(t))); c.problems = clean(c.problems); c.info = clean(c.info); o.check = c; }
   return o;
 }
-function readList_(me) {
+/* 30판: 사진 읽기 목록은 20초 기억(앱에서 쓰면 바로 새로) */
+function readList_(me) { return me ? memo_('readList:' + me.who + ':' + me.role, () => readList0_(me), 20) : readList0_(me); }
+function readList0_(me) {
   const since = Date.now() - 2 * 86400000;
   return readRows_().filter(r => Date.parse(r.at) >= since && r.status !== '해당 없음' && r.status !== '지움' && readMay_(r, me) && (me.role !== 'online' || r.kind === 'onl'))
     .map(r => readPub_(r, me)).reverse().slice(0, 30);
