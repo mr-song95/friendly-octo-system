@@ -1,0 +1,34 @@
+const {JSDOM}=require('/tmp/jt/node_modules/jsdom');const fs=require('fs');const vm=require('vm');
+const mock=require('./gasmock2.js')();const ctx=vm.createContext({...mock.g,JSON,String,Number,Date,Object,Math});
+vm.runInContext(fs.readFileSync('/home/user/ismade-field-app/apps-script/Code.gs','utf8'),ctx);
+ctx.handlePost_(JSON.stringify({action:'setpin',who:'지훈',newPin:'1234'}));ctx.handlePost_(JSON.stringify({action:'setpin',who:'박부장',newPin:'2222',pin:'1234'}));
+let calls=[];vm.runInContext("mailAlerts_=function(){return [{id:'m1',kind:'mail',title:'새 발주 메일: 대동',body:'발주서'}]};dueAlerts_=function(){return [{id:'d1',kind:'due',title:'납기일 확인 필요',body:'주문'}]};ruleAlerts_=function(){return [1,2,3].map(n=>({id:'r'+n,kind:'rules',title:'온라인 출고 · 박은혜',body:'줄 '+n}))};",ctx);
+const html=fs.readFileSync('/home/user/ismade-field-app/app/src/main/assets/index.html','utf8');
+async function open(pin){let store=Object.assign({'field.pin':pin},globalThis.EXTRA||{});
+function run(){let ok,fail;const r={withSuccessHandler(f){ok=f;return r},withFailureHandler(f){fail=f;return r},rpc(m,b){calls.push(JSON.parse(b).action);setTimeout(()=>{try{ok(ctx.rpc(m,b))}catch(e){fail(e)}},5)}};return r}
+const dom=new JSDOM(html,{runScripts:'dangerously',pretendToBeVisual:true,url:'https://n-abc.script.googleusercontent.com/',beforeParse(x){x.google={script:{get run(){return run()}}};x.scrollTo=()=>{};
+  Object.defineProperty(x,'localStorage',{value:{getItem:k=>store[k]??null,setItem:(k,v)=>store[k]=String(v),removeItem:k=>delete store[k]}})}});
+dom.window.addEventListener('error',e=>console.log('ERR',e.message));await new Promise(r=>setTimeout(r,150));return {d:dom.window.document,store}}
+const ok=(n,c,x)=>console.log(c?'통과':'실패 ✗',n,x===undefined?'':x);
+(async()=>{mock.led['주문'].push(['SY-1228-1',new Date('2026-12-28T00:00:00Z'),'SY','',10,10,'2027-01-05','접수','차주 / 발주서 코드 GC-C-2 (퍼팩트 2단 특대형(C) 그레이) 확인 필요']);
+ let {d,store}=await open('2222');let $=i=>d.getElementById(i);await new Promise(r=>setTimeout(r,300));
+ ok('아무것도 안 고르면 저장 띠 숨김',d.body.classList.contains('nosel'));
+ d.querySelector('#types button[data-t=prod]').click();
+ ok('생산 고르면 기억',store['field.type']==='prod');
+ const head=$('orderHead').textContent,list=[...d.querySelectorAll('#orderList [data-make]')].map(b=>b.textContent);
+ ok('만들어야 할 것 목록',!$('orderCard').hidden&&/만들 것/.test(head)&&list.length>=1,head+' | '+list.join(' / '));
+ const gb=d.querySelector('#orderList [data-gap]');ok('코드 없는 주문도 목록 끝에',gb&&/GC-C-2/.test(gb.textContent)&&/특대형/.test(gb.textContent)&&/10개/.test(gb.textContent),gb&&gb.textContent);
+ gb.click();ok('눌러도 안내만',$('code').textContent==='-'&&/코드를 먼저/.test($('toastMsg').textContent),$('toastMsg').textContent);
+ const b=d.querySelector('#orderList [data-make]');const [c,n]=b.dataset.make.split('|');b.click();
+ ok('한 번 누르면 품목·수량 채움',$('code').textContent===c&&$('qty').value===n&&!$('save').disabled,c+' '+$('qty').value+' '+$('save').textContent);
+ ok('고르면 저장 띠 보임',!d.body.classList.contains('nosel'));
+ $('qty').value='3000';$('qty').dispatchEvent(new d.defaultView.Event('input',{bubbles:true}));
+ const before=calls.length;$('save').click();await new Promise(r=>setTimeout(r,50));
+ ok('큰 수량은 한 번 더 묻기',/맞아요/.test($('save').textContent)&&!calls.slice(before).includes('add'),$('save').textContent);
+ $('qty').value='30';$('qty').dispatchEvent(new d.defaultView.Event('input',{bubbles:true}));
+ ok('수량 바꾸면 물음 풀림',!/맞아요/.test($('save').textContent),$('save').textContent);
+ ({d,store}=await open('2222'));$=i=>d.getElementById(i);
+ globalThis.EXTRA={'field.type':'prod'};({d}=await open('2222'));
+ ok('다시 열면 생산으로',d.querySelector('#types button[data-t=prod]').getAttribute('aria-pressed')==='true');
+ const vis=[...d.body.querySelectorAll('*')].filter(e=>!e.closest('script,style')&&e.childNodes).map(e=>[...e.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join('')).join(' ');ok('BOM 글자 없음',!/BOM/.test(vis),(vis.match(/.{0,30}BOM.{0,20}/)||[''])[0]);
+ process.exit(0)})();

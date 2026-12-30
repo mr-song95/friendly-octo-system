@@ -184,6 +184,7 @@ function readAll_(me) {
     if (me.role === 'admin') { o.aiKey = !!aiKey_(); try { o.aliasOk = aliasOk_(); } catch (e) {} o.changes = changeList_(); }
     try { o.stock = memo_('stock', stock_); } catch (e) { o.stockError = String(e); }
     try { o.orders = memo_('orders', orders_); } catch (e) { o.ordersError = String(e); }
+    try { o.ordGaps = memo_('ordGaps', ordGaps_); } catch (e) {} // 29판
     try { o.count = memo_('count', countView_); } catch (e) { o.countError = String(e); }
     o.tables = memo_('tables:' + me.who + ':' + me.role, () => tables_(me));
     try { o.uiv = uiVer_(); } catch (e) {}
@@ -521,6 +522,18 @@ function orders_() {
       const remain = a === undefined ? kept : Math.max(0, Math.min(kept, a));
       return [String(r[0]), day_(r[1]), String(r[2]), String(r[3]), ord, remain, day_(r[6]), remain < ord && /^(접수)?$/.test(String(r[7] || '')) ? '일부 출고' : String(r[7] || ''), String(r[8] || '')]; })
     .filter(o => o[5] > 0);
+}
+/** 29판: 주문 탭에서 품목코드가 빈 줄(발주서에 새 코드가 와서 아직 품목 탭에 없는 것). 앱 '만들 것'·'나갈 주문' 끝에 따로 보여 준다.
+ *  [주문번호, 거래처, 발주서 코드, 이름, 남은 수량, 납기] — 메모의 '발주서 코드 XX (이름)'에서 읽는다. 시트는 바꾸지 않는다. 수량만(돈 없음). */
+function ordGaps_() {
+  const sh = ledger_().getSheetByName('주문');
+  if (!sh) return [];
+  return sh.getDataRange().getValues().slice(1)
+    .filter(r => r[0] && !String(r[3] || '').trim() && String(r[7]) !== '출고완료')
+    .map(r => { const memo = String(r[8] || ''), m = memo.match(/발주서 코드\s*([A-Za-z0-9-]+)\s*(?:\((.*)\))?/);
+      const left = r[5] === '' ? Number(r[4]) || 0 : Number(r[5]) || 0;
+      return [String(r[0]), String(r[2]), m ? m[1] : '', m && m[2] ? m[2] : '', left, day_(r[6])]; })
+    .filter(g => g[4] > 0);
 }
 /** 26판: 주문번호 없이 들어간 출고 줄(명세표 사진·저녁 루틴·앱 직접 입력)도 주문에 맞춘다.
  *  같은 거래처·품목코드, 주문 접수일 이후 출고를 오래된 주문부터 채운다. 빼기 줄(-수량)은 그 전 출고에서 먼저 뺀다.

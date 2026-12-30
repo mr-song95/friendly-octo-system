@@ -31,12 +31,13 @@ const rows=()=>mock.app['온라인출고'].slice(1);
   ok('다른 제품은 접혀 있음',!!$('onlPick').querySelector('[data-omore]'));
   const tap=c=>{let b=$('onlPick').querySelector(`[data-oc="${c}"]`);if(!b){$('onlPick').querySelector('[data-omore]').click();b=$('onlPick').querySelector(`[data-oc="${c}"]`)}b.click()};
   tap('BE-F');await wait(20);tap('BE-F');await wait(20);
+  {const op=$('onlCart').querySelector('[data-ocopen]');ok('고르는 동안 목록은 한 줄로 접힘',!!op&&/2가지|1가지/.test(op.textContent),op&&op.textContent);if(op)op.click()}
   let inp=()=>$('onlCart').querySelectorAll('[data-oqi]');ok('같은 제품 두 번 → 2개',inp()[0].value==='2');
   inp()[0].value='5';inp()[0].dispatchEvent(new W.Event('input',{bubbles:true}));await wait(20);
   tap('BE-B');await wait(20);$('onlCart').querySelector('[data-oq="1|-1"]').click();await wait(20);
   ok('− 눌러 0이면 줄이 빠짐',inp().length===1);
   tap('GE-B');await wait(20);inp()[1].value='';inp()[1].dispatchEvent(new W.Event('input',{bubbles:true}));await wait(20);
-  ok('빈 수량이면 안내',/수량을 넣어/.test($('onlCart').textContent));
+  ok('빈 수량이면 안내',/수량이 빈 줄/.test($("onlCart").textContent));
   $('onlPickSend').click();await wait(30);ok('빈 수량이면 안 올라감',rows().length===3);
   inp()[1].value='3';inp()[1].dispatchEvent(new W.Event('input',{bubbles:true}));await wait(20);
   ok('합계 2가지 8개',/합계 2가지 8개/.test($('onlCart').textContent),$('onlCart').querySelector('.osum').textContent);
