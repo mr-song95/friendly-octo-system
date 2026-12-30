@@ -31,6 +31,7 @@ const rows=()=>mock.app['온라인출고'].slice(1);
   ok('다른 제품은 접혀 있음',!!$('onlPick').querySelector('[data-omore]'));
   const tap=c=>{let b=$('onlPick').querySelector(`[data-oc="${c}"]`);if(!b){$('onlPick').querySelector('[data-omore]').click();b=$('onlPick').querySelector(`[data-oc="${c}"]`)}b.click()};
   tap('BE-F');await wait(20);tap('BE-F');await wait(20);
+  {const op=$('onlCart').querySelector('[data-ocopen]');ok('고르는 동안 목록은 한 줄로 접힘',!!op&&/2가지|1가지/.test(op.textContent),op&&op.textContent);if(op)op.click()}
   let inp=()=>$('onlCart').querySelectorAll('[data-oqi]');ok('같은 제품 두 번 → 2개',inp()[0].value==='2');
   inp()[0].value='5';inp()[0].dispatchEvent(new W.Event('input',{bubbles:true}));await wait(20);
   tap('BE-B');await wait(20);$('onlCart').querySelector('[data-oq="1|-1"]').click();await wait(20);
