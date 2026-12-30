@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ismade</title>
-<meta name="ui-version" content="73">
+<meta name="ui-version" content="74">
 <script>try{var H=document.documentElement;if(window.Native&&/Android/i.test(navigator.userAgent)){if(typeof Native.insets==="function"){H.classList.add("natI");window.__insets=function(t,b){H.style.setProperty("--sat",(+t||0)+"px");H.style.setProperty("--sab",(+b||0)+"px")};var p=String(Native.insets()).split(",");window.__insets(p[0],p[1])}else if(typeof Native.insetsOk==="function")H.classList.add("nat0");else H.classList.add("andr")}}catch(e){}</script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
@@ -1014,7 +1014,7 @@ function renderRecent(){const cnt={};rows.filter(e=>e.type===S.type&&e.code&&e.b
 function canEd(e){return !!ME&&(ME.role==='admin'||ME.role==='full'||(!!e.by&&e.by===ME.who)||!e.by&&pending.some(o=>o.row&&o.row.id===e.id))}
 function entryRow(e,withAct){const u=e.unit||'개';const itemT=e.type==='out'||e.type==='prod';
   let main,sub;
-  if(e.type==='photo'){main=e.name||'사진';sub=[e.by,e.photo?'올림':'보내는 중'].filter(Boolean).join(' · ')}
+  if(e.type==='photo'){main=e.name||'사진';sub=[e.by,e.photo||!pending.some(p=>p.id===e.id)?'올림':'보내는 중'].filter(Boolean).join(' · ')}
   else{main=itemT?e.code:(e.mat||e.code)+(e.type==='count'?' 남은 양':'');
     sub=[itemT?shortName(e.name)+(e.type==='out'&&e.destName?' · '+e.destName:''):[e.code,e.supplier].filter(Boolean).join(' · '),itemT&&e.boxes?e.boxes+'박스':'',e.receiver,e.by,e.memo].filter(Boolean).join(' · ')}
   const act=withAct&&e.type!=='photo'&&canEd(e);const pvb=photoBtn(e);
@@ -1195,7 +1195,7 @@ $('onlFile').addEventListener('change',async()=>{const f=$('onlFile').files[0];i
   if(!mime)mime={pdf:'application/pdf',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',xls:'application/vnd.ms-excel',csv:'text/csv'}[ext]||'';
   try{if(/^image\//.test(mime)){data=await shrink(f);mime='image/jpeg'}else data=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(f)})}catch{toast('파일을 읽지 못했어요');return}
   toast('파일 올리는 중…');
-  try{const j=await api.call('POST',{action:'fileAdd',name:'온라인 출고 파일',id:newId(),data,mime,seller:S.onlSeller||'홈앤써(신영)',date:$('onlDate').value||today(),fname:($('onlDate').value||today())+'_'+(S.onlSeller||'홈앤써')+'_'+f.name.replace(/\.[^.]+$/,'')});if(j&&j.reads){READS=j.reads;renderReads()}
+  try{const j=await api.call('POST',{action:'fileAdd',slim:1,name:'온라인 출고 파일',id:newId(),data,mime,seller:S.onlSeller||'홈앤써(신영)',date:$('onlDate').value||today(),fname:($('onlDate').value||today())+'_'+(S.onlSeller||'홈앤써')+'_'+f.name.replace(/\.[^.]+$/,'')});if(j&&j.reads){READS=j.reads;renderReads()}
     if(j&&j.file&&j.file.readId){toast('파일을 올렸어요. 바로 읽는 중…');readKick(j.file.readId)}else toast('파일을 올렸어요');onlLoad(true)}
   catch(e){const m=String(e&&e.message||e);toast(/unknown action/.test(m)?'장부 저장 스크립트를 새 판으로 바꾸면 올릴 수 있어요':/사진·PDF|사진이나/.test(m)?'사진·PDF·엑셀만 올릴 수 있어요':'파일을 못 올렸어요: '+m)}});
 $('onlFiles').addEventListener('click',ev=>{const b=ev.target.closest('[data-pvf]');if(!b)return;pvOpen(['f:'+b.dataset.pvf],0)});
@@ -1524,9 +1524,10 @@ async function flush(){if(flushing||!pending.length)return;flushing=true;
 /* 73판: 저장·고치기·지우기는 짧은 답만 받고(서버 30판), 화면엔 바로 넣은 뒤 나머지(재고·주문)는 뒤에서 새로 받는다 */
 let slimT=0;function slimApply(op){const L=Array.isArray(server.entries)?server.entries:(server.entries=[]);
   if(op.action==='delete')server.entries=L.filter(e=>e.id!==op.id);
+  else if(op.action==='photo'){if(!L.some(e=>e.id===op.id))L.push({id:op.id,date:op.date,month:String(op.date).slice(0,7),type:'photo',code:'',name:op.label||'사진',qty:0,unit:'장',memo:'',by:op.by||'',at:op.at,mat:op.type||'',photo:''})} // 74판: 사진도 짧은 답, 주소는 뒤에서 받음
   else if(op.row){const r=Object.assign({},op.row);const i=L.findIndex(e=>e.id===r.id);if(i>=0)L[i]=Object.assign({},L[i],r);else L.push(r)}
   saveServer();loaded=true;online=true;clearTimeout(slimT);slimT=setTimeout(()=>{try{refresh()}catch{}},300)}
-function enqueue(op){if(/^(add|update|delete)$/.test(op.action))op.slim=1;pending.push(op);savePending();view();return flush()}
+function enqueue(op){if(/^(add|update|delete|photo)$/.test(op.action))op.slim=1;pending.push(op);savePending();view();return flush()}
 let loading=false;
 let loadP=null;
 async function refresh(){if(pending.length)await flush();if(pending.length)return;if(loading)return loadP;loading=true;const s0=srvSeq; // 73판: 이미 받는 중이면 그걸 기다림(새로고침 버튼이 0.0초로 끝나던 것)
