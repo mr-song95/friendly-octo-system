@@ -195,7 +195,7 @@ function readAll_(me) {
   const o = { ok: true, entries: me && me.role === 'online' ? [] : entries, cfg: money_(me) ? cfg : {}, base: base, me: me || null };
   if (me && me.role === 'online') { // 9판: 온라인만 → 품목 이름(코드 맞추기용)과 온라인 출고 표만
     try { const m = master_(); o.master = { items: m.items, dests: [], mats: [], sups: [], prices: [] }; } catch (e) { o.masterError = String(e); }
-    o.tables = memo_('tables:' + me.who + ':' + me.role, () => tables_(me)); try { o.uiv = uiVer_(); } catch (e) {} o.server = 30; try { o.reads = readList_(me); } catch (e) {}
+    o.tables = memo_('tables:' + me.who + ':' + me.role, () => tables_(me)); try { o.uiv = uiVer_(); } catch (e) {} o.server = 31; try { o.reads = readList_(me); } catch (e) {}
     return o;
   }
   if (me) {
@@ -212,7 +212,7 @@ function readAll_(me) {
     try { o.count = memo_('count', countView_); } catch (e) { o.countError = String(e); }
     o.tables = memo_('tables:' + me.who + ':' + me.role, () => tables_(me));
     try { o.uiv = uiVer_(); } catch (e) {}
-    o.server = 30;
+    o.server = 31;
     try { o.reads = readList_(me); } catch (e) { o.readsError = String(e); }
     try { const v = props_().getProperty('alertPoll:' + me.who); if (v) o.myPoll = JSON.parse(v); } catch (e) {}
   }
@@ -937,6 +937,7 @@ function savePhoto_(b) {
   const name = '앱_' + b.date + '_' + label + '_' + (b.by || '') + '_' + Utilities.formatDate(t, 'Asia/Seoul', 'HHmmss') + '.jpg';
   const blob = Utilities.newBlob(Utilities.base64Decode(b.data), 'image/jpeg', name);
   const f = folder.createFile(blob);
+  b._fname = name; // 31판: 이름은 여기서 알려 줌(드라이브 다시 묻지 않게)
   return f.getUrl();
 }
 
@@ -1163,7 +1164,7 @@ function handlePost0_(contents) {
         const url = savePhoto_(b);
         sh.appendRow(rowOf_({ id: b.id, date: b.date, month: String(b.date).slice(0, 7), type: 'photo', code: '', name: b.label || '사진', qty: 0, unit: '장', memo: b.memo || '', by: b.by || '', at: new Date().toISOString(), mat: b.type || '', photo: url }));
         if (b.type === 'out') { try { slipQueue_(b, url); } catch (e) {} } // 12판: 출고명세표는 바로 읽어서 보낼 메일로
-        if (b.type === 'in' || b.type === 'prod') { try { const fid = fileIdOf_(url); readQueue_({ kind: b.type, fileId: fid, name: DriveApp.getFileById(fid).getName(), by: b.by || '', photoId: b.id, date: '', from: '앱' }); } catch (e) {} } // 15판: 자재 전표·생산 일보도 바로 읽기
+        if (b.type === 'in' || b.type === 'prod') { try { const fid = fileIdOf_(url); readQueue_({ kind: b.type, fileId: fid, name: b._fname || DriveApp.getFileById(fid).getName(), by: b.by || '', photoId: b.id, date: '', from: '앱' }); } catch (e) {} } // 15판: 자재 전표·생산 일보도 바로 읽기
       }
     } else if (b.action === 'pay' || b.action === 'unpay' || b.action === 'arbase') {
       pay_(b, me);
@@ -1179,7 +1180,8 @@ function handlePost0_(contents) {
     } else if (b.action === 'fileAdd') {
       const fr = fileAdd_(b, me);
       if (b.name === '온라인 출고 파일') { try { const q = readQueue_({ kind: 'onl', fileId: fr.fileId, name: DriveApp.getFileById(fr.fileId).getName(), by: me.who, seller: String(b.seller || '홈앤써(신영)').slice(0, 30), date: /^\d{4}-\d\d-\d\d$/.test(String(b.date || '')) ? b.date : '', from: '앱' }); fr.readId = q.id; } catch (e) { fr.readError = String(e); } } // 15판: 올리면 바로 읽기
-      SpreadsheetApp.flush(); const o = readAll_(me); o.file = fr; return out_(o);
+      SpreadsheetApp.flush(); if (b.slim) { let rd = []; try { rd = readList_(me); } catch (e) {} return out_({ ok: true, slim: true, file: fr, reads: rd, server: 31 }); } // 31판: 짧은 답
+      const o = readAll_(me); o.file = fr; return out_(o);
     } else if (b.action === 'config') {
       const cs = book_().getSheetByName('설정');
       cs.getRange('A2:B3').setValues([['main', JSON.stringify(b.main || {})], ['base', JSON.stringify(b.base || {})]]);
@@ -1187,7 +1189,11 @@ function handlePost0_(contents) {
       return out_({ ok: false, error: 'unknown action' });
     }
     SpreadsheetApp.flush();
-    if (b.slim && ['add', 'update', 'delete'].indexOf(b.action) >= 0) return out_({ ok: true, slim: true, id: String(b.row ? b.row.id : b.id || ''), server: 30 }); // 30판: 짧은 답
+    if (b.slim && ['add', 'update', 'delete', 'photo'].indexOf(b.action) >= 0) { // 30판: 짧은 답(31판: 사진도 — 읽는 중 표시용 목록만 붙임)
+      const so = { ok: true, slim: true, id: String(b.row ? b.row.id : b.id || ''), server: 31 };
+      if (b.action === 'photo') { try { so.reads = readList_(me); } catch (e) {} if (b.type === 'out' && money_(me)) { try { so.sends = sendList_(); } catch (e) {} } }
+      return out_(so);
+    }
     return out_(readAll_(me));
   } catch (err) {
     return out_({ ok: false, error: String(err) });
@@ -1243,6 +1249,7 @@ function slipQueue_(b, url) {
   const m = /\/d\/([-\w]{20,})/.exec(String(url)) || /[?&]id=([-\w]{20,})/.exec(String(url)); if (!m) return;
   const sh = sendSheet_();
   sh.appendRow(['s' + b.id, b.id, m[1], new Date().toISOString(), '읽는 중', b.date || '', '', '[]', '{}', '', '', '', '', '', '올린 사람 ' + (b.by || '')]);
+  tickSet_('slip', '1', 21600);
 }
 /* 13판: 보낼 줄마다 파일 ID 하나만 쓴다(사진 보기·읽기·첨부 모두 s.fileId). 다른 곳에서 사진을 찾지 않는다. */
 function slipFile_(s) {
@@ -1521,7 +1528,10 @@ function sendAlerts_() {
 }
 /** 사진은 올라왔는데 화면이 읽기를 못 부른 줄(2분 넘음)을 하나 읽는다 */
 function slipCatchUp_() {
-  const s = sendRows_().find(x => x.status === '읽는 중' && Date.now() - Date.parse(x.at) > 120000);
+  if (tickGet_('slip') === '0') return; // 31판: 읽을 명세표가 없으면 10분은 표를 안 엶
+  const rows = sendRows_();
+  if (!rows.some(x => x.status === '읽는 중')) { tickSet_('slip', '0', 600); return; }
+  const s = rows.find(x => x.status === '읽는 중' && Date.now() - Date.parse(x.at) > 120000);
   if (s) try { slipRead_({ id: s.id }, null); } catch (e) {}
 }
 
@@ -1597,6 +1607,7 @@ function readQueue_(o) {
   const ex = readRows_().find(x => x.fileId === o.fileId); if (ex) return ex;
   const sh = readSheet_(); const id = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
   sh.appendRow([id, o.kind, o.fileId, o.name || '', new Date().toISOString(), o.by || '', '읽는 중', o.date || '', '[]', '{}', '[]', o.memo || '', o.seller || '', o.photoId || '', o.from || '앱']);
+  tickSet_('read', '1', 21600);
   return readRows_().find(x => x.id === id);
 }
 const fileIdOf_ = url => { const m = /\/d\/([-\w]{20,})/.exec(String(url)) || /[?&]id=([-\w]{20,})/.exec(String(url)) || /^([-\w]{25,})$/.exec(String(url)); return m ? m[1] : ''; };
@@ -1922,15 +1933,27 @@ function whoOf_(f) { try { return OWNER_WHO[String(f.getOwner().getEmail()).toLo
 /** 읽는 중으로 남은 줄(화면이 못 부른 것, 드라이브 스캔)을 읽는다 */
 function readCatchUp_(limit) {
   const t0 = Date.now(); let n = 0;
-  readRows_().filter(r => r.status === '읽는 중' && (r.from === '드라이브' || Date.now() - Date.parse(r.at) > 60000)).slice(0, limit || 3).forEach(r => {
+  if (tickGet_('read') === '0') return 0; // 31판: 읽을 사진이 없다고 확인한 뒤 10분은 표를 안 엶(새로 올리면 바로 풀림)
+  const pend = readRows_().filter(r => r.status === '읽는 중');
+  if (!pend.length) { tickSet_('read', '0', 600); return 0; }
+  pend.filter(r => r.from === '드라이브' || Date.now() - Date.parse(r.at) > 60000).slice(0, limit || 3).forEach(r => {
     if (Date.now() - t0 > 240000) return; try { readRun_(r.id); n++; } catch (e) {} });
   return n;
 }
+/* 31판: 매분 도는 확인이 구글 하루 실행 한도(90분) 가까이 써서 줄임.
+ * 밤(22~6시)엔 15분마다만, 읽을 사진이 없으면 표를 열지 않고(10분마다 한 번 다시 확인), 코드 다시 맞추기는 10분마다. */
+function tickGet_(k) { try { return CacheService.getScriptCache().get('tick:' + k); } catch (e) { return null; } }
+function tickSet_(k, v, sec) { try { CacheService.getScriptCache().put('tick:' + k, v, sec); } catch (e) {} }
 function readTick() {
-  try { readWatch_(); } catch (e) { console.log('watch ' + e); }
-  try { readCatchUp_(3); } catch (e) { console.log('catchup ' + e); }
-  try { slipCatchUp_(); } catch (e) {}
-  try { slipRecheck_(); } catch (e) { console.log('recheck ' + e); }
+  const t0 = Date.now(), now = new Date(), h = Number(seoul_(now, 'H')), mi = Number(seoul_(now, 'm'));
+  if ((h < 6 || h > 21) && mi % 15 !== 0) return;
+  const T = {};
+  const run = (k, f) => { const t = Date.now(); try { f(); } catch (e) { console.log(k + ' ' + e); } T[k] = Date.now() - t; };
+  run('watch', () => readWatch_());
+  run('catchup', () => readCatchUp_(3));
+  run('slip', () => slipCatchUp_());
+  run('recheck', () => slipRecheck_());
+  console.log('PERF tick ' + (Date.now() - t0) + 'ms ' + JSON.stringify(T));
 }
 /** 편집기에서 한 번: 1분마다 읽기(readTick)를 켠다. slipTick(5분)은 readTick이 같이 하므로 끈다. */
 function setupReadTrigger() {
@@ -1992,6 +2015,7 @@ function photoDel_(b, me) {
 
 /** '품목 탭에 없는 코드'로 확인 필요가 된 출고명세표: 그 뒤 품목 탭에 코드가 생기면 다시 맞춘다 (사진은 다시 읽지 않음, 보내지는 않음) */
 function slipRecheck_() {
+  if (tickGet_('recheck')) return; tickSet_('recheck', '1', 600); // 31판: 10분마다
   const codes = new Set(master_().items.map(x => x[0])), since = Date.now() - 3 * 86400000;
   sendRows_().filter(s => s.status === '확인 필요' && Date.parse(s.at) >= since).forEach(s => {
     const miss = ((s.check || {}).problems || []).map(p => (/^(\S+) 은\(는\) 품목 탭에 없는 코드예요$/.exec(p) || [])[1]).filter(Boolean);
