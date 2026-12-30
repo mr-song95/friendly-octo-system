@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ismade</title>
-<meta name="ui-version" content="74">
+<meta name="ui-version" content="75">
 <script>try{var H=document.documentElement;if(window.Native&&/Android/i.test(navigator.userAgent)){if(typeof Native.insets==="function"){H.classList.add("natI");window.__insets=function(t,b){H.style.setProperty("--sat",(+t||0)+"px");H.style.setProperty("--sab",(+b||0)+"px")};var p=String(Native.insets()).split(",");window.__insets(p[0],p[1])}else if(typeof Native.insetsOk==="function")H.classList.add("nat0");else H.classList.add("andr")}}catch(e){}</script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
@@ -354,6 +354,7 @@ details.adv summary{cursor:pointer;min-height:48px;display:flex;align-items:cent
 .ord[aria-pressed=true]{background:var(--blue-soft)}
 .alrow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;border-bottom:1px solid var(--line);font-weight:700}
 .alrow:last-child{border-bottom:0}
+.alrow .pvb{white-space:nowrap;flex:none} /* 75판: 좁은 폰에서 '발주서 보기'가 두 줄로 안 갈리게 */
 .alrow small{display:block;font-weight:500;color:var(--sub);font-size:12px}
 .alrow input{width:24px;height:24px;accent-color:var(--blue);flex:none}
 
@@ -835,6 +836,7 @@ nav.tabs button{font-size:13.5px}
       <p class="hint" id="alertHint">이 폰에서 받을 알림이에요. 사람마다 따로 켜고 끌 수 있어요.</p>
       <p class="hint" id="alertState" hidden></p><div class="sbtns" id="alertFix" hidden><button class="ghost" id="alertPermBtn" hidden>알림 허용하러 가기</button><button class="ghost" id="alertBatBtn" hidden>배터리 제한 풀기</button></div>
       <button class="ghost" id="alertTestBtn" style="width:100%;margin-top:8px">알림 테스트</button>
+      <button class="ghost" id="alSeenReset" style="width:100%;margin-top:8px">확인한 알림 다시 보기</button>
     </div>
     <div class="card">
       <p class="lab">어디에 저장되나요</p>
@@ -1313,7 +1315,7 @@ document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest
 });
 function renderStock(){renderCount();
   if(!ST){$('stockNotice').hidden=false;$('stockNotice').textContent='현장 장부에 연결되면 재고가 나와요.';$('plan').innerHTML='';$('plan').className='plan';$('prodStock').innerHTML='<div class="empty">-</div>';return}
-  $('stockNotice').hidden=started()&&!testMode();
+  $('stockNotice').hidden=testMode()||started(); // 75판: 시험 중 안내는 위 실사 카드에 이미 있어 두 번 안 보임
   $('stockNotice').textContent=testMode()?TEST_MSG():`현장 장부 계산은 ${ST.start}부터 시작돼요. 그 전 입력은 장부에 쌓이기만 하고 재고에는 안 들어가요. 실사한 기초재고를 넣으면 시작돼요.`;
   const need=ST.items.filter(r=>r[3]>0);
   const byLine={};need.forEach(r=>{(byLine[r[4]]=byLine[r[4]]||{q:0,d:0,items:[]});byLine[r[4]].q+=r[3];byLine[r[4]].d+=r[5];byLine[r[4]].items.push(r[0]+' '+fmt(r[3])+'개')});
@@ -1480,7 +1482,8 @@ let uiWant=0,uiAsked=0;
 const myUiV=()=>Number((document.querySelector('meta[name=ui-version]')||{}).content)||0;
 function checkUi(){const now=Date.now();if(now-uiAsked<60000)return;uiAsked=now;
   try{if(window.Native&&Native.checkUi){Native.checkUi();return}}catch{}
-  if(GS()&&server.uiv>myUiV())window.__uiReady(server.uiv)}
+  if(GS()&&server.uiv>myUiV())window.__uiReady(server.uiv)
+  else if(window.Native&&server.uiv>myUiV()&&Date.now()-(window.__ckAt||0)>600000){window.__ckAt=Date.now();try{Native.checkUi()}catch{}}} // 75판: 폰 앱도 새 판이 있으면 바로 받기(앱을 열 때 말고도)
 function uiBusy(){if(document.hidden)return false;const a=document.activeElement;
   return saving||flushing||!!S.editId||String(S.qty||'')!==''||String(S.boxes||'')!==''||String(S.memo||'').trim()!==''||String(S.receiver||'').trim()!==''||!!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))||($('lock')&&!$('lock').hidden)}
 function keepState(){try{localStorage.setItem('field.state',JSON.stringify({type:S.type,dest:S.dest,code:S.code,sup:S.sup,mcode:S.mcode,tab:S.tab,ltype:S.ltype,lby:S.lby}));localStorage.setItem('field.resume',JSON.stringify({t:Date.now(),count:!!S.countOpen,cKind:S.cKind||''}))}catch{}}
@@ -1783,6 +1786,8 @@ function renderWebAl(){const list=webAlItems;webAlShown=list.map(a=>a.id);
     $('webAlList').innerHTML=list.map(a=>'<div class="alrow'+(alPr(a)<=2?' alact':'')+'"><span>'+esc(a.title||'')+(a.body?'<small>'+esc(a.body)+'</small>':'')+'</span>'+(a.kind==='mail'&&/^mail:/.test(a.id||'')?'<button class="pvb" data-po="'+esc(String(a.id).slice(5))+'" style="margin-left:8px;min-height:36px;padding:0 12px">발주서 보기</button>':'')+'</div>').join('');
     $('webAl').classList.remove('open');{let mb=$('webAlMore');if(!mb){mb=document.createElement('button');mb.id='webAlMore';mb.onclick=()=>{const o=$('webAl').classList.toggle('open');mb.textContent=o?'접기':alSum();webAlOkLabel()};$('webAlList').after(mb)}mb.hidden=!list.length;mb.textContent=alSum()}
     webAlOkLabel();$('webAl').hidden=!list.length}
+if(window.Native)$('alSeenReset').hidden=true;
+$('alSeenReset').onclick=()=>{ls.set('field.seenAl','[]');webAlBusy=false;webAlerts();toast('확인한 알림을 다시 보여 줘요(최근 것만)')}; // 75판
 function webAlOkLabel(){$('webAlOk').textContent='모두 확인했어요'}
 /* 72판: 접힌 알림은 한 줄 — 몇 개, 그중 할 일이 몇 개인지 */
 function alSum(){const n=webAlItems.length,a=webAlItems.filter(x=>x.kind!=='test'&&alPr(x)<=2).length;return `${n}개${a?' · 할 일 '+a+'개':''} · 열기`}
@@ -1971,7 +1976,8 @@ $('aiKeySave').onclick=async()=>{const k=$('aiKeyIn').value.trim();if(!k){toast(
   try{const j=await api.call('POST',{action:'setAiKey',key:k});if(!j||!j.ok)throw new Error(j&&j.error||'');AIKEY=true;$('aiKeyIn').value='';renderAi();toast('키를 저장했어요')}catch(e){toast(String(e&&e.message||'저장하지 못했어요').replace(/^Error: /,''))}};
 function diagText(d){const L=(d.last||[]);const rd=L.filter(x=>x.a==='read'),op=L.filter(x=>x.a==='열기→새 내용');const f=x=>(x.ms/1000).toFixed(1)+'초';
   const t=d.at?(x=>String(x.getHours()).padStart(2,'0')+':'+String(x.getMinutes()).padStart(2,'0'))(new Date(d.at)):'';
-  return (d.plat||'')+' '+t+' · 장부 받기 '+(rd.length?rd.slice(-3).map(x=>x.ok?f(x):'실패('+(x.e||'')+')').join(', '):'기록 없음')+(op.length?' · 열고 새 내용까지 '+f(op[op.length-1]):'')}
+  const ap=(L.find(x=>x.a==='알림상태')||{}).app,cur=(server&&server.uiv)||0,old=d.ui&&cur&&d.ui<cur; // 75판: 사람마다 어느 화면·앱 판인지
+  return (d.plat||'')+' '+t+(d.ui?' · 화면 '+d.ui+'판'+(old?'(옛 화면 · 다시 열면 바뀜)':''):'')+(ap?' · 앱 '+ap+'판':'')+' · 장부 받기 '+(rd.length?rd.slice(-3).map(x=>x.ok?f(x):'실패('+(x.e||'')+')').join(', '):'기록 없음')+(op.length?' · 열고 새 내용까지 '+f(op[op.length-1]):'')}
 function pollText(p){if(!p||!p.at)return '아직 폰이 알림을 확인한 기록이 없어요.';const d=new Date(p.at),t=(d.getMonth()+1)+'/'+d.getDate()+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');return '폰이 마지막으로 알림을 확인한 때: '+t+(p.test?' (테스트 알림 받음)':'')}
 function nativeAlertState(){try{if(!(window.Native&&Native.alertState))return null;return JSON.parse(Native.alertState())}catch{return null}}
 function renderAlertState(){const st=nativeAlertState(),el=$('alertState');if(!el)return;if(!st){el.hidden=true;$('alertFix').hidden=true;return}
