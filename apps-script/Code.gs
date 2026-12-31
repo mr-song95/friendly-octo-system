@@ -2064,3 +2064,6 @@ function slipCodeFix(id, from, to) {
   const r = slipEdit_({ id: id, lines: lines }, { who: '지훈', role: 'admin' });
   return r.send.status + ' · ' + JSON.stringify(r.send.check.problems);
 }
+
+/** 편집기에서 한 번: 출고명세표 자동 보내기 켜기(켠 때 뒤에 올라온 사진부터만). 끄기는 앱 설정에서. */
+function autoSendOn() { if (!autoSince_()) props_().setProperty('AUTO_SEND', new Date().toISOString()); console.log('자동 보내기 켜짐: ' + autoSince_()); return autoSince_(); }
