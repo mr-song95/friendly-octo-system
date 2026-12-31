@@ -195,7 +195,7 @@ function readAll_(me) {
   const o = { ok: true, entries: me && me.role === 'online' ? [] : entries, cfg: money_(me) ? cfg : {}, base: base, me: me || null };
   if (me && me.role === 'online') { // 9판: 온라인만 → 품목 이름(코드 맞추기용)과 온라인 출고 표만
     try { const m = master_(); o.master = { items: m.items, dests: [], mats: [], sups: [], prices: [] }; } catch (e) { o.masterError = String(e); }
-    o.tables = memo_('tables:' + me.who + ':' + me.role, () => tables_(me)); try { o.uiv = uiVer_(); } catch (e) {} o.server = 31; try { o.reads = readList_(me); } catch (e) {}
+    o.tables = memo_('tables:' + me.who + ':' + me.role, () => tables_(me)); try { o.uiv = uiVer_(); } catch (e) {} o.server = 32; try { o.reads = readList_(me); } catch (e) {}
     return o;
   }
   if (me) {
@@ -205,14 +205,14 @@ function readAll_(me) {
     } catch (e) { o.masterError = String(e); }
     if (me.role === 'admin') { o.people = people_(); o.roles = roles_(); o.polls = {}; o.diags = {}; const all = props_().getProperties(); o.people.forEach(x => { try { const v = all['alertPoll:' + x.who]; if (v) o.polls[x.who] = JSON.parse(v); const d = all['diag:' + x.who]; if (d) o.diags[x.who] = JSON.parse(d); } catch (e) {} }); } // 30판: 한 번에 읽음
     if (money_(me)) { try { o.ar = memo_('ar', ar_); } catch (e) { o.arError = String(e); } try { o.sends = memo_('sends', sendList_, 120); } catch (e) { o.sendsError = String(e); } }
-    if (me.role === 'admin') { o.aiKey = !!aiKey_(); try { o.aliasOk = aliasOk_(); } catch (e) {} o.changes = memo_('changes', changeList_); }
+    if (me.role === 'admin') { o.autoSend = autoSince_(); o.aiKey = !!aiKey_(); try { o.aliasOk = aliasOk_(); } catch (e) {} o.changes = memo_('changes', changeList_); }
     try { o.stock = memo_('stock', stock_); } catch (e) { o.stockError = String(e); }
     try { o.orders = memo_('orders', orders_); } catch (e) { o.ordersError = String(e); }
     try { o.ordGaps = memo_('ordGaps', ordGaps_); } catch (e) {} // 29판
     try { o.count = memo_('count', countView_); } catch (e) { o.countError = String(e); }
     o.tables = memo_('tables:' + me.who + ':' + me.role, () => tables_(me));
     try { o.uiv = uiVer_(); } catch (e) {}
-    o.server = 31;
+    o.server = 32;
     try { o.reads = readList_(me); } catch (e) { o.readsError = String(e); }
     try { const v = props_().getProperty('alertPoll:' + me.who); if (v) o.myPoll = JSON.parse(v); } catch (e) {}
   }
@@ -1091,9 +1091,9 @@ function handlePost0_(contents) {
   if (b.action === 'photoView') { try { return out_(photoView_(b, me)); } catch (e) { return out_({ ok: false, error: String(e.message || e) }); } }
   if (b.action === 'table') { try { const o = readAll_(me); if (Array.isArray(b.names)) { o.tablesMore = {}; b.names.slice(0, 10).forEach(n => { try { o.tablesMore[n] = filterRows_(tableRead_(ruleOf_(n), me), b); } catch (e) { o.tablesMore[n] = { error: String(e.message || e) }; } }); } else o.table = filterRows_(tableRead_(ruleOf_(b.name), me), b); return out_(o); } catch (e) { return out_({ ok: false, error: String(e.message || e) }); } }
   if (b.action === 'orderMails' || b.action === 'orderMailFile') { try { if (!money_(me)) throw new Error('발주서는 단가가 있어 지훈님·아버님만 볼 수 있어요'); return out_(b.action === 'orderMails' ? orderMails_() : orderMailFile_(b)); } catch (e) { return out_({ ok: false, error: String(e.message || e) }); } }
-  if (['slipRead', 'slipEdit', 'slipSend', 'slipSkip', 'setAiKey', 'sendList'].indexOf(b.action) >= 0) {
+  if (['slipRead', 'slipEdit', 'slipSend', 'slipSkip', 'setAiKey', 'sendList', 'setAutoSend'].indexOf(b.action) >= 0) {
     try {
-      const r = b.action === 'slipRead' ? slipRead_(b, me) : b.action === 'slipEdit' ? slipEdit_(b, me) : b.action === 'slipSend' ? slipSend_(b, me) : b.action === 'slipSkip' ? slipSkip_(b, me) : b.action === 'setAiKey' ? setAiKey_(me, b) : { ok: true };
+      const r = b.action === 'slipRead' ? slipRead_(b, me) : b.action === 'slipEdit' ? slipEdit_(b, me) : b.action === 'slipSend' ? slipSend_(b, me) : b.action === 'slipSkip' ? slipSkip_(b, me) : b.action === 'setAiKey' ? setAiKey_(me, b) : b.action === 'setAutoSend' ? setAutoSend_(me, b) : { ok: true };
       if (r.ok && money_(me)) r.sends = sendList_();
       return out_(r);
     } catch (e) { return out_({ ok: false, error: String(e.message || e) }); }
@@ -1284,6 +1284,26 @@ function setAiKey_(me, b) {
   props_().setProperty('ANTHROPIC_KEY', k);
   return { ok: true, aiKey: true };
 }
+/* 32판: 출고명세표 자동 보내기. 켠 때(AUTO_SEND) 뒤에 올라온 사진만, 지훈님·아버님이 올린 사진만, 대조가 다 맞을 때만 바로 보낸다 */
+const autoSince_ = () => props_().getProperty('AUTO_SEND') || '';
+function setAutoSend_(me, b) {
+  if (!me || me.role !== 'admin') return { ok: false, error: '자동 보내기는 지훈님만 켜고 끌 수 있어요' };
+  if (b.on) { if (!autoSince_()) props_().setProperty('AUTO_SEND', new Date().toISOString()); } else props_().deleteProperty('AUTO_SEND');
+  return { ok: true, autoSend: autoSince_() };
+}
+const slipUploader_ = s => ((/올린 사람 ([^\s/]+)/.exec(String(s.memo || '')) || [])[1] || '');
+/** 자동으로 보낼 수 있으면 보내고, 아니면 그 까닭을 돌려준다(줄은 그대로 '보내기 대기') */
+function slipAuto_(s) {
+  const since = autoSince_();
+  if (!since || s.status !== '보내기 대기') return s;
+  if (Date.parse(s.at) < Date.parse(since)) return s; // 켜기 전에 올라온 줄은 절대 자동으로 안 보냄
+  if ((s.check || {}).autoTried) return s; // 자동은 한 번만 해 본다
+  const who = slipUploader_(s), role = ROLE_OF[who];
+  if (role !== 'admin' && role !== 'full') { return sendSet_(s, { check: Object.assign({}, s.check, { autoTried: new Date().toISOString(), autoSkip: (who || '다른 사람') + '님이 올린 사진이라 지훈님·아버님이 눌러야 나가요' }) }); }
+  s = sendSet_(s, { check: Object.assign({}, s.check, { autoTried: new Date().toISOString() }) });
+  try { return slipSend_({ id: s.id, auto: true }, { who: who, role: role }).send; }
+  catch (e) { const cur = sendRows_().find(x => x.id === s.id) || s; return sendSet_(cur, { check: Object.assign({}, cur.check, { autoErr: String(e.message || e) }) }); }
+}
 function aliasOk_() {
   const c = CacheService.getScriptCache(); const hit = c.get('aliasOk'); if (hit) return hit === '1';
   let ok = false; try { ok = GmailApp.getAliases().map(x => String(x).toLowerCase()).indexOf(SEND_FROM) >= 0; } catch (e) {}
@@ -1345,6 +1365,7 @@ function latestPo_() {
   }
   return null;
 }
+const sendTime_ = t => { const d = new Date(Date.parse(t) + 9 * 3600000); return isNaN(d) ? '' : (d.getUTCMonth() + 1) + '/' + d.getUTCDate() + ' ' + String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); };
 const isOnline_ = (code, items) => { const it = items.find(x => x[0] === code); if (it && /온라인/.test(it[1])) return true; const p = code.split('-'); if (/^\d+$/.test(p[p.length - 1])) return false; return /^(.E|.V|E)$/.test(p[0]); };
 
 /** 읽은 줄을 품목 탭·발주서와 맞춰 상태를 정한다 */
@@ -1384,6 +1405,10 @@ function slipCheck_(r, lines, src, file) {
     if (lines.some(l => l.online)) info.push('온라인 선생산분 섞임: ' + lines.filter(l => l.online).map(l => l.code + ' ' + l.qty).join(', '));
   }
   if (!lines.length) problems.push('읽은 줄이 없어요');
+  // 32판: 같은 날 같은 내용을 이미 보냈으면(사진만 다시 찍은 경우) 멈춘다
+  if (lines.length) { const sig = ls => ls.map(l => newCode_(l.code) + ':' + Number(l.qty)).sort().join(',');
+    const me = sig(lines), dup = sendRows_().find(x => x.status === '보냄' && x.id !== r.id && x.date === r.date && sig(x.lines || []) === me);
+    if (dup) problems.push('같은 날(' + r.date + ') 같은 내용을 이미 보냈어요(' + sendTime_(dup.sentAt) + ' ' + (dup.by || '') + '). 사진만 다시 올린 거면 보내지 않기를 눌러 주세요'); }
   return { lines: lines, kind: kind, poId: po ? po.id : '', check: { ok: !problems.length, problems: problems, info: info, po: po ? { subject: po.subject, date: po.date } : null, src: src, file: file } };
 }
 
@@ -1391,6 +1416,7 @@ function slipRead_(b, me) {
   const id = String(b.id || ''); const c = CacheService.getScriptCache();
   let s = sendRows_().find(x => x.id === id || x.photoId === id); if (!s) throw new Error('보낼 메일 줄을 찾지 못했어요');
   if (!/읽는 중|못 읽음/.test(s.status) && !b.again) return { ok: true, send: s };
+  if (/^(보냄|안 보냄|지움)$/.test(s.status)) return { ok: true, send: s }; // 32판: 이미 보낸(또는 안 보내기로 한) 줄은 다시 읽어 상태를 되돌리지 않는다
   if (c.get('slipBusy:' + s.id)) return { ok: true, busy: true };
   c.put('slipBusy:' + s.id, '1', 150);
   try {
@@ -1401,6 +1427,7 @@ function slipRead_(b, me) {
     const k = slipCheck_(s, lines, src, slipFile_(s));
     if (a.unclear) k.check.info.push('읽으면서 애매했던 점: ' + a.unclear);
     s = sendSet_(s, { lines: k.lines, kind: k.kind, poId: k.poId, check: k.check, status: !/신영/.test(s.to) ? '해당 없음' : k.check.ok ? '보내기 대기' : '확인 필요' });
+    try { s = slipAuto_(s); } catch (e) {}
   } catch (e) {
     const m = String(e.message || e);
     s = sendSet_(s, { status: '못 읽음', memo: m === 'nokey' ? '사진 읽기 키가 없어요(설정에서 넣기)' : m });
@@ -1449,6 +1476,7 @@ function slipSend_(b, me) {
   try {
     let s = sendRows_().find(x => x.id === String(b.id || '')); if (!s) throw new Error('줄을 찾지 못했어요');
     if (s.status === '보냄') return { ok: true, send: s, already: true };
+    if (b.auto && (s.status !== '보내기 대기' || b.force)) throw new Error('자동은 보내기 대기 줄만');
     if (s.status !== '보내기 대기' && !(s.status === '확인 필요' && b.force)) throw new Error('먼저 확인이 필요해요: ' + ((s.check.problems || []).join(', ') || s.status));
     if (!/신영/.test(s.to)) throw new Error('신영인더스 앞 명세표만 대동에 보내요');
     if (!aliasOk_()) throw new Error('noalias');
@@ -1477,7 +1505,7 @@ function slipSend_(b, me) {
       how = '새 메일';
     }
     // 메일이 나갔으면 무슨 일이 있어도 먼저 '보냄'으로 적는다(두 번 보내지 않게)
-    s = sendSet_(s, { status: '보냄', by: me.who, sentAt: new Date().toISOString(), mailId: how, check: Object.assign({}, s.check, { src: src }), memo: (s.memo ? s.memo + ' / ' : '') + (b.force ? '확인 필요 상태에서 보냄(' + me.who + ')' : '') });
+    s = sendSet_(s, { status: '보냄', by: me.who + (b.auto ? '(자동)' : ''), sentAt: new Date().toISOString(), mailId: how, check: Object.assign({}, s.check, { src: src, auto: !!b.auto }), memo: (s.memo ? s.memo + ' / ' : '') + (b.force ? '확인 필요 상태에서 보냄(' + me.who + ')' : b.auto ? '올리자마자 자동으로 보냄' : '') });
     try {
       const planned = att.map(a => typeof a.getName === 'function' ? a.getName() : (a.name || a._name || ''));
       const sent = sentRecord_(t0, planned, s.lines.length); sent.how = how; sent.photo = file.name; sent.src = srcText_(src);
@@ -1516,11 +1544,15 @@ function sendList_() {
 function sendAlerts_() {
   const out = [];
   memo_('sends', sendList_, 120).forEach(s => {
+    if (s.status === '보냄' && (s.check || {}).auto && Date.now() - Date.parse(s.sentAt || 0) < 86400000) { // 32판: 자동으로 나간 것을 폰으로 알림
+      out.push({ id: 'send:' + s.id + ':자동보냄', kind: 'send', title: '대동에 출고명세표 자동으로 보냈어요 · ' + String(s.date).slice(5).replace('-', '/') + ' · ' + s.lines.length + '줄',
+        body: SEND_TO + ' · ' + (s.mailId || '') + ' · ' + s.lines.slice(0, 4).map(l => l.code + ' ' + l.qty).join(', ') + (s.lines.length > 4 ? ' 외' : ''), at: s.sentAt });
+      return; }
     if (!/보내기 대기|확인 필요|못 읽음/.test(s.status)) return;
     const md = String(s.date).slice(5).replace('-', '/');
     const title = s.status === '보내기 대기' ? '신영 출고명세표 ' + md + ' · ' + s.lines.length + '줄 · ' + (s.kind.indexOf('온라인') >= 0 ? '온라인 선생산분' : '발주서와 일치') + ' · 보내기 대기'
       : s.status === '확인 필요' ? '출고명세표 ' + md + ' · 확인 필요' : '출고명세표 사진을 못 읽었어요';
-    const body = s.status === '보내기 대기' ? s.lines.slice(0, 4).map(l => l.code + ' ' + l.qty).join(', ') + (s.lines.length > 4 ? ' 외' : '') + '. 앱을 열어 대동에 보내기를 눌러 주세요'
+    const body = s.status === '보내기 대기' ? s.lines.slice(0, 4).map(l => l.code + ' ' + l.qty).join(', ') + (s.lines.length > 4 ? ' 외' : '') + '. ' + ((s.check || {}).autoErr ? '자동 보내기가 안 됐어요(' + s.check.autoErr + '). ' : (s.check || {}).autoSkip ? s.check.autoSkip + '. ' : '') + '앱을 열어 대동에 보내기를 눌러 주세요'
       : s.status === '확인 필요' ? (s.check.problems || []).slice(0, 2).join(' / ') + '. 앱에서 확인해 주세요' : (s.memo || '');
     out.push({ id: 'send:' + s.id + ':' + s.status, kind: 'send', title: title, body: body, at: s.at });
   });
@@ -2021,7 +2053,8 @@ function slipRecheck_() {
     const miss = ((s.check || {}).problems || []).map(p => (/^(\S+) 은\(는\) 품목 탭에 없는 코드예요$/.exec(p) || [])[1]).filter(Boolean);
     if (!miss.some(c => codes.has(c))) return;
     const k = slipCheck_(s, (s.lines || []).map(l => Object.assign({}, l)), (s.check || {}).src || null, (s.check || {}).file || null);
-    sendSet_(s, { lines: k.lines, kind: k.kind, poId: k.poId, check: k.check, status: k.check.ok ? '보내기 대기' : '확인 필요', memo: (s.memo ? s.memo + ' / ' : '') + '품목 탭에 코드가 생겨 다시 맞춤' });
+    const s2 = sendSet_(s, { lines: k.lines, kind: k.kind, poId: k.poId, check: k.check, status: k.check.ok ? '보내기 대기' : '확인 필요', memo: (s.memo ? s.memo + ' / ' : '') + '품목 탭에 코드가 생겨 다시 맞춤' });
+    try { slipAuto_(s2); } catch (e) {}
   });
 }
 /** 편집기에서: 출고명세표 줄 코드 하나를 지훈님 말대로 바꿔 다시 맞춘다 (보내지는 않음) */
